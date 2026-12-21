@@ -14,7 +14,7 @@ Shows visitors and interviewers exactly which upstream feeds TI uses or plans to
 - **Link + one sentence** per feed or product page.
 - **Credits and terms** for NOAA SWPC, GFZ (with DOI), CelesTrak, Space-Track, NEID and EXPRES, and solar-image providers.
 
-This page is documentation, not a live data dashboard. Some listed sources (NASA SDAC and SDO) are not ingested yet; the markdown says so. The SUVI entry is one saved timestamp on the home page, not a poller.
+This page is documentation, not a live data dashboard. Some listed sources (NASA SDAC and SDO) are not ingested yet; the markdown says so. The SUVI entry is one shared timestamp on the home page, replaced once a day.
 
 ## 3. Data source & cadence
 | Item | Value |

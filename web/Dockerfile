@@ -21,3 +21,8 @@ FROM nginx:1.30.6-alpine
 
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/web/dist /usr/share/nginx/html
+# Seed copies live outside the volume mount so an empty volume can be
+# filled on first start (ADR 0043).
+COPY --from=build /repo/web/dist/suvi /opt/suvi-seed
+COPY web/seed-suvi.sh /docker-entrypoint.d/40-seed-suvi.sh
+RUN chmod +x /docker-entrypoint.d/40-seed-suvi.sh

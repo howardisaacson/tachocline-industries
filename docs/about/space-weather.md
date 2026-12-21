@@ -31,7 +31,7 @@ Numbers in the sentence are those means and peaks rounded to two decimal places.
 
 ### The Sun at six wavelengths
 
-Above the radial-velocity chart, six still images show the same four minutes from the GOES-19 Solar Ultraviolet Imager. The channels are 94, 131, 171, 195, 284, and 304 angstroms, the six wavelengths on the [SWPC SUVI page](https://www.spaceweather.gov/products/goes-solar-ultraviolet-imager-suvi). [NCEI](https://www.ncei.noaa.gov/products/goes-r-solar-ultraviolet-imager-suvi) says each channel is chosen for different plasma in the corona. The files are the Level 2 composite images whose names start `or_suvi-l2-ci` and include `s20261109T003600Z_e20261109T004000Z`. That is 00:36 to 00:40 UTC on 2026-11-09. Extreme ultraviolet is invisible to the eye, so the colors in NOAA's PNGs are a display choice, not a visible-light photograph. The page does not poll. A newer frame stays on NOAA's site. The caption links to that product page.
+Above the radial-velocity chart, six still images show the same four minutes from the GOES-19 Solar Ultraviolet Imager. The channels are 94, 131, 171, 195, 284, and 304 angstroms, the six wavelengths on the [SWPC SUVI page](https://www.spaceweather.gov/products/goes-solar-ultraviolet-imager-suvi). [NCEI](https://www.ncei.noaa.gov/products/goes-r-solar-ultraviolet-imager-suvi) says each channel is chosen for different plasma in the corona. The files are the Level 2 composite images whose names start `or_suvi-l2-ci`. Once a day at 5am Pacific time, the ingest job lists `https://services.swpc.noaa.gov/images/animations/suvi/primary/` and keeps the newest start time that exists in all six directories ([ADR 0043](../decisions/0043-daily-suvi-stills-at-5am-pacific.md)). It overwrites the current set. Older downloads are not kept. The caption reads that timestamp from `/suvi/metadata.json`. Extreme ultraviolet is invisible to the eye, so the colors in NOAA's PNGs are a display choice, not a visible-light photograph. The page itself does not poll NOAA. Reload to see a newer daily set. The caption links to the product page.
 
 ### Sun-as-a-star radial velocity
 
@@ -44,7 +44,7 @@ Under the rings, one scatter chart draws solar radial velocity from NEID and EXP
 |---|---|
 | Provider | [NOAA SWPC](https://www.swpc.noaa.gov/products/planetary-k-index), real-time estimated Kp. The page reads it from our API, not from SWPC directly. |
 | Satellite(s) / instrument(s) | Ground magnetometers. The 3-hour product names Sitka, Meanook, Ottawa, Fredericksburg, Hartland, Wingst, Niemegk, and Canberra. |
-| Endpoint | `GET /api/v1/kp-1m` for the day ring and the hero. `GET /api/v1/kp-gfz` for the 30-day, year, and 11-year rings. `GET /api/v1/kp-interpretation` for the sentence under each ring. `GET /api/v1/solar-summary` for the hourly hero paragraph. `GET /api/v1/solar-rv` for the velocity chart. The SUVI pictures are static files under `web/public/suvi/`, copied from `https://services.swpc.noaa.gov/images/animations/suvi/primary/`. |
+| Endpoint | `GET /api/v1/kp-1m` for the day ring and the hero. `GET /api/v1/kp-gfz` for the 30-day, year, and 11-year rings. `GET /api/v1/kp-interpretation` for the sentence under each ring. `GET /api/v1/solar-summary` for the hourly hero paragraph. `GET /api/v1/solar-rv` for the velocity chart. The SUVI pictures are `/suvi/094.png` … `/suvi/304.png`, replaced daily from `https://services.swpc.noaa.gov/images/animations/suvi/primary/`. |
 | Format / access | JSON over HTTP, no auth, same origin. The `web` container proxies `/api` to the API container. |
 | Upstream update cadence | 1-minute estimated Kp and 3-hour estimated Kp ([data_sources.md](../research/data_sources.md)). |
 | Our polling cadence | `SWPC_POLL_MINUTES` (5 in `.env.example`). |
@@ -63,6 +63,8 @@ flowchart LR
 ```
 The poller stores the rows. The page asks the API for them. FastAPI checks the window, then runs a SELECT as the read-only role. The browser draws the rings. It never opens Postgres.
 
+The SUVI stills skip the database. Once a day the ingest job writes six PNGs and `metadata.json` onto the named volume `suvi_current`. nginx serves that volume at `/suvi/`. The page reads those files. It does not call NOAA.
+
 ## 5. Tech used and why
 | Layer | Technology | Why (one line) | Decision |
 |---|---|---|---|
@@ -78,7 +80,7 @@ Key code: [`web/src/App.jsx`](../../web/src/App.jsx), [`web/src/SuviGallery.jsx`
 - The rings do not poll. Reload the page to see a newer Kp minute. The hero paragraph is the exception: it is requested again every five minutes.
 - The hourly paragraph is a summary of stored real-time numbers. It is not a SWPC forecast. Without `XAI_API_KEY`, the wording is a fixed rule. With a local key, Grok writes it, and the page labels that text as AI-generated. Production does not call Grok yet. The in-memory hour cache is lost if the API container restarts.
 - Radius auto-scale makes a quiet day look as large as a storm. The G-scale colors and the fixed 0–9 switch are there for that. The under-plot readout has the exact numbers.
-- Alerts, solar wind, and GOES X-ray stay on Grafana. This page draws Kp, one SUVI timestamp, and the solar radial-velocity scatter. Satellite altitude is on Satellite Tracking. The SUVI pictures do not update. The colors are NOAA's display of extreme ultraviolet, which the eye cannot see. [SWPC](https://www.spaceweather.gov/products/goes-solar-ultraviolet-imager-suvi) notes that GOES enters Earth's shadow for up to about an hour a day near the equinoxes, so the live feed can gap. Viewport checks for this gallery: 320, 375, and 1280 px.
+- Alerts, solar wind, and GOES X-ray stay on Grafana. This page draws Kp, one SUVI timestamp, and the solar radial-velocity scatter. Satellite altitude is on Satellite Tracking. The SUVI pictures update once a day at 5am Pacific time. They are not the live animation. A failed download leaves the previous set. The colors are NOAA's display of extreme ultraviolet, which the eye cannot see. [SWPC](https://www.spaceweather.gov/products/goes-solar-ultraviolet-imager-suvi) notes that GOES enters Earth's shadow for up to about an hour a day near the equinoxes, so the live feed can gap. Viewport checks for this gallery: 320, 375, 390, 1280, and 1440 px.
 - The hero background is Phil Hart’s Exmouth (20 Apr 2023) total-eclipse corona photograph at 40% opacity over black (`assets/brand/CoronaExmouth_Hart_1920.jpg`, CC BY-NC-SA 4.0). A credit line links to his expedition write-up.
 - Moving the pointer over a ring updates the centered readout under that plot with UTC time and Kp. There is no floating tooltip on the graphic itself.
 - The layout is dark on purpose, from the design brief. `prefers-reduced-motion` turns off the live-dot blink, the view-toggle transition, and the radial↔Cartesian unwind (the view still flips instantly).

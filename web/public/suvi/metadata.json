@@ -1,0 +1,7 @@
+{
+  "spacecraft": "GOES-19",
+  "start_utc": "2026-11-09T00:36:00Z",
+  "end_utc": "2026-11-09T00:40:00Z",
+  "channels": ["094", "131", "171", "195", "284", "304"],
+  "source": "https://services.swpc.noaa.gov/images/animations/suvi/primary/"
+}

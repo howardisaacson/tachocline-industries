@@ -57,6 +57,14 @@ def main(argv: list[str] | None = None) -> None:
     sys.stderr.write(
         f"dev identity host={identity.host} uid={identity.uid} gid={identity.gid}\n"
     )
+    # The SUVI volume starts owned by root. Match the landing-zone uid
+    # before dropping privileges so the daily job can overwrite the PNGs
+    # (ADR 0043, ADR 0040).
+    suvi = os.environ.get("SUVI_DATA_DIR")
+    if suvi and os.path.isdir(suvi):
+        os.chown(suvi, identity.uid, identity.gid)
+        for name in os.listdir(suvi):
+            os.chown(os.path.join(suvi, name), identity.uid, identity.gid)
     drop_privileges(identity.uid, identity.gid)
     os.execvp(args[0], args)
 

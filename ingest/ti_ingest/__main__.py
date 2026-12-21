@@ -1,4 +1,4 @@
-"""Long-running ingest process: solar wind, GOES X-ray, Kp, and orbits.
+"""Long-running ingest process: solar wind, GOES X-ray, Kp, orbits, and SUVI stills.
 
 Solar wind is issues #26 and #27. GOES X-ray flux is issue #31. Kp and
 SWPC alerts are issue #32. CelesTrak GP is issue #34. All four are
@@ -50,6 +50,9 @@ from ti_ingest.solar_rv import startup_line as solar_rv_startup_line
 from ti_ingest.spacetrack_gp import POLL_MINUTES as SPACETRACK_POLL_MINUTES
 from ti_ingest.spacetrack_gp import SpaceTrackSettings, poll_spacetrack
 from ti_ingest.spacetrack_gp import startup_line as spacetrack_startup_line
+from ti_ingest.suvi import fetch_suvi_stills, suvi_dir_from_env
+from ti_ingest.suvi import make_client as make_suvi_client
+from ti_ingest.suvi import startup_line as suvi_startup_line
 from ti_ingest.swpc import SwpcSettings, make_client, poll_swpc
 
 logger = logging.getLogger("ti_ingest")
@@ -62,6 +65,11 @@ GFZ_JOB_ID = "gfz_kp"
 SOLAR_RV_JOB_ID = "solar_rv"
 SATCAT_JOB_ID = "satcat_decay"
 SPACETRACK_JOB_ID = "spacetrack_gp_history"
+SUVI_JOB_ID = "suvi_stills"
+SUVI_TIMEZONE = "America/Los_Angeles"
+# A daily job that is a few minutes late should still run. The interval
+# jobs keep the 60-second grace.
+SUVI_MISFIRE_GRACE_SECONDS = 3600
 # A start that is a few seconds late still runs once. Later than this,
 # the run is skipped instead of firing a backlog. coalesce does the same
 # if several intervals were missed while the process was down.
@@ -246,6 +254,29 @@ def add_spacetrack_job(scheduler: BlockingScheduler, job: Callable[[], None]) ->
     )
 
 
+def add_suvi_job(scheduler: BlockingScheduler, job: Callable[[], None]) -> Job:
+    """Register the daily SUVI stills download at 05:00 Pacific.
+
+    ``next_run_time`` is now, so a fresh stack does not wait until the
+    next morning. After that the cron trigger keeps 5am
+    ``America/Los_Angeles``, including daylight saving.
+    https://apscheduler.readthedocs.io/en/3.x/modules/triggers/cron.html
+    """
+    return scheduler.add_job(
+        job,
+        "cron",
+        hour=5,
+        minute=0,
+        timezone=SUVI_TIMEZONE,
+        id=SUVI_JOB_ID,
+        name="GOES SUVI six-wavelength stills",
+        next_run_time=datetime.now(UTC),
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=SUVI_MISFIRE_GRACE_SECONDS,
+    )
+
+
 def build_scheduler(
     poll_minutes: int,
     swpc_job: Callable[[], None],
@@ -256,6 +287,7 @@ def build_scheduler(
     satcat_job: Callable[[], None],
     solar_rv_job: Callable[[], None],
     spacetrack_job: Callable[[], None] | None = None,
+    suvi_job: Callable[[], None] | None = None,
 ) -> BlockingScheduler:
     scheduler = BlockingScheduler(timezone=UTC)
     add_swpc_job(scheduler, poll_minutes, swpc_job)
@@ -267,6 +299,8 @@ def build_scheduler(
     add_solar_rv_job(scheduler, solar_rv_job)
     if spacetrack_job is not None:
         add_spacetrack_job(scheduler, spacetrack_job)
+    if suvi_job is not None:
+        add_suvi_job(scheduler, suvi_job)
     return scheduler
 
 
@@ -635,6 +669,26 @@ def make_spacetrack_job(
     return job
 
 
+def execute_suvi_job(
+    settings: SwpcSettings,
+    *,
+    transport: httpx.BaseTransport | None = None,
+) -> None:
+    """One SUVI run. Overwrite the current six PNGs. No database write."""
+    suvi_dir = suvi_dir_from_env()
+    with make_suvi_client(settings.user_agent, transport=transport) as client:
+        fetch_suvi_stills(client, suvi_dir)
+
+
+def make_suvi_job(settings: SwpcSettings) -> Callable[[], None]:
+    """One SUVI run. The HTTP client closes before the next day."""
+
+    def job() -> None:
+        execute_suvi_job(settings)
+
+    return job
+
+
 def main() -> None:
     logging.basicConfig(
         level=logging.INFO,
@@ -649,6 +703,7 @@ def main() -> None:
     logger.info("%s", gfz_startup_line(str(settings.raw_dir)))
     logger.info("%s", satcat_startup_line(str(settings.raw_dir)))
     logger.info("%s", solar_rv_startup_line(str(settings.raw_dir)))
+    logger.info("%s", suvi_startup_line(str(suvi_dir_from_env())))
     space = SpaceTrackSettings.from_env()
     logger.info("%s", spacetrack_startup_line(str(settings.raw_dir), space.enabled))
     scheduler = build_scheduler(
@@ -661,6 +716,7 @@ def main() -> None:
         make_satcat_job(settings, database),
         make_solar_rv_job(settings, database),
         make_spacetrack_job(settings, database, space) if space.enabled else None,
+        make_suvi_job(settings),
     )
 
     def handle_stop(signum: int, _frame: object) -> None:
