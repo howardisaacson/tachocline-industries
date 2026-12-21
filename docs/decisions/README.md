@@ -109,5 +109,6 @@ What becomes easier? What becomes harder? What new risks or follow-up work does 
 | [0037](0037-solar-rv-scalars-from-neid-and-expres.md) | Store NEID and EXPRES solar radial velocity as meters per second | Proposed |
 | [0038](0038-run-on-python-3-15.md) | Run the API and pollers on Python 3.15.2 | Proposed |
 | [0039](0039-confirm-decay-from-satcat-before-stopping-gp-polls.md) | Confirm decay from SATCAT before stopping GP polls | Proposed |
+| [0040](0040-match-ingest-user-to-the-host.md) | Match the ingest user to the host inside one Compose file | Proposed |
 
 Tooling (optional): [adr-tools](https://github.com/npryce/adr-tools) is a small CLI that creates numbered ADR files. Copying the template by hand works just as well.
