@@ -30,6 +30,7 @@ from ti_api.queries import (
     SOURCES_SQL,
     STATUS_SQL,
 )
+from ti_api.solar_summary import clear_cache
 
 NOW = datetime(2026, 10, 26, 5, 0, tzinfo=UTC)
 MINUTE = datetime(2026, 10, 26, 4, 0, tzinfo=UTC)
@@ -91,6 +92,7 @@ def client():
         finally:
             conn.close()
 
+    clear_cache()
     app.dependency_overrides[get_connection] = override_conn
     app.dependency_overrides[utc_now] = lambda: NOW
     test_client = TestClient(app)
@@ -475,6 +477,7 @@ def test_openapi_lists_the_read_routes(client: TestClient) -> None:
         "/api/v1/satellite-decay",
         "/api/v1/satellite-status",
         "/api/v1/solar-rv",
+        "/api/v1/solar-summary",
     }
     for path in paths:
         assert list(paths[path]) == ["get"]
@@ -548,3 +551,52 @@ def test_solar_rv_defaults_to_seven_days(client: TestClient) -> None:
         params={"from": "2026-10-01T00:00:00Z", "to": "2026-10-20T00:00:00Z"},
     )
     assert too_wide.status_code == 422
+
+
+def test_solar_summary_uses_rules_without_a_key(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #132. No key means the fixed-rule paragraph, not Grok."""
+    monkeypatch.delenv("XAI_API_KEY", raising=False)
+    client.conn.by_sql = {  # type: ignore[attr-defined]
+        "goes_xray_flux": [
+            {
+                "time_tag": MINUTE,
+                "satellite": 18,
+                "energy": "0.1-0.8nm",
+                "flux": 1.8e-7,
+                "observed_flux": 1.8e-7,
+                "electron_correction": 0.0,
+                "electron_contamination": False,
+            }
+        ],
+        "FROM solar_wind": [
+            {
+                "time_tag": MINUTE,
+                "source": "SOLAR1",
+                "active": True,
+                "proton_speed": 352.4,
+                "proton_density": 1.7,
+                "proton_temperature": 47544.0,
+            }
+        ],
+        "planetary_kp_1m": [
+            {
+                "time_tag": MINUTE,
+                "kp_index": 0,
+                "estimated_kp": 0.0,
+                "kp": "0Z",
+            }
+        ],
+        "swpc_alert": [],
+    }
+    response = client.get("/api/v1/solar-summary")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["writer"] == "rules"
+    assert body["goes_class"] == "B1.8"
+    assert "B1.8" in body["text"]
+    assert "352 km/s" in body["text"]
+    assert "forecast" not in body["text"].lower()
+    cached = client.get("/api/v1/solar-summary")
+    assert cached.json()["text"] == body["text"]
