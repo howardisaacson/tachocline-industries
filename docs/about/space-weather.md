@@ -7,10 +7,10 @@
 The page is the public site at `http://127.0.0.1:8080` (host port `WEB_PORT`). The site renders **this markdown file** at `/about/space-weather` ([ADR 0024](../decisions/0024-render-about-markdown-in-react.md)); the header **About** link opens that route. There is no second copy of this prose in React. A license note under the markdown is shared by every About route. Grafana still has the time-on-x charts. This page does not replace them.
 
 ## 1. Purpose
-Shows how disturbed Earth's magnetic field is, at three zoom levels, without copying the usual "time on the x-axis" chart. The page is for a visitor who wants the current Kp and for an interviewer asking why the picture is a clock. The numbers are real-time SWPC estimates. They are not the definitive GFZ Kp and they are not a forecast. Under the rings, the page shows one GOES-19 SUVI timestamp at six extreme-ultraviolet wavelengths, then the latest published day of Sun-as-a-star radial velocity from NEID and EXPRES.
+Shows how disturbed Earth's magnetic field is, at three zoom levels, without copying the usual "time on the x-axis" chart. The page is for a visitor who wants the current Kp and a short hourly assessment of how active the Sun is. The numbers are real-time SWPC estimates. They are not the definitive GFZ Kp and they are not a forecast. Under the rings, the page shows one GOES-19 SUVI timestamp at six extreme-ultraviolet wavelengths, then the latest published day of Sun-as-a-star radial velocity from NEID and EXPRES.
 
 ## 2. What you're seeing
-The hero is the latest 1-minute `estimated_kp`. Below G1 means Kp is under 5. G1 and above follow [NOAA's scale](https://www.swpc.noaa.gov/noaa-scales-explanation).
+The hero is the latest 1-minute `estimated_kp`. Below G1 means Kp is under 5. G1 and above follow [NOAA's scale](https://www.swpc.noaa.gov/noaa-scales-explanation). Under that number, one paragraph says how active the Sun is this UTC hour. The paragraph uses GOES 0.1–0.8 nm X-ray flux (the flare-class channel), the hour's peak of that flux, solar-wind speed, estimated Kp as Earth's magnetic response, and the count of SWPC alerts in the last day. Locally, if `XAI_API_KEY` is set, Grok writes the paragraph from those numbers only ([ADR 0041](../decisions/0041-hourly-solar-summary-grok-locally.md)). A reply that invents a number, or a missing key, falls back to a fixed-rule sentence. Production leaves the key unset until a provider is chosen. The line under the paragraph says whether Grok or the rules wrote it, and that it is not a forecast. The page asks `GET /api/v1/solar-summary` on load and every five minutes. The API keeps one paragraph per UTC hour. How to read the rings is in the next paragraphs, not in the hero.
 
 Each ring is one lap. Twelve o'clock is the start of that lap. Time runs clockwise. Distance from the center is Kp. The largest value in the window sits on the outer ring unless **Fixed 0–9 scale** is on. A white dot on the rim is now. Older samples are fainter. Gold through red is Kp 5 and above, so a quiet day that fills its own ring does not look like a storm. An empty arc is a time Tachocline has not stored. It is not a zero. Move the pointer over the ring (or the now head) to update the centered readout under the plot with UTC time and Kp.
 
@@ -44,11 +44,11 @@ Under the rings, one scatter chart draws solar radial velocity from NEID and EXP
 |---|---|
 | Provider | [NOAA SWPC](https://www.swpc.noaa.gov/products/planetary-k-index), real-time estimated Kp. The page reads it from our API, not from SWPC directly. |
 | Satellite(s) / instrument(s) | Ground magnetometers. The 3-hour product names Sitka, Meanook, Ottawa, Fredericksburg, Hartland, Wingst, Niemegk, and Canberra. |
-| Endpoint | `GET /api/v1/kp-1m` for the day ring and the hero. `GET /api/v1/kp-gfz` for the 30-day, year, and 11-year rings. `GET /api/v1/kp-interpretation` for the sentence under each ring. `GET /api/v1/solar-rv` for the velocity chart. The SUVI pictures are static files under `web/public/suvi/`, copied from `https://services.swpc.noaa.gov/images/animations/suvi/primary/`. |
+| Endpoint | `GET /api/v1/kp-1m` for the day ring and the hero. `GET /api/v1/kp-gfz` for the 30-day, year, and 11-year rings. `GET /api/v1/kp-interpretation` for the sentence under each ring. `GET /api/v1/solar-summary` for the hourly hero paragraph. `GET /api/v1/solar-rv` for the velocity chart. The SUVI pictures are static files under `web/public/suvi/`, copied from `https://services.swpc.noaa.gov/images/animations/suvi/primary/`. |
 | Format / access | JSON over HTTP, no auth, same origin. The `web` container proxies `/api` to the API container. |
 | Upstream update cadence | 1-minute estimated Kp and 3-hour estimated Kp ([data_sources.md](../research/data_sources.md)). |
 | Our polling cadence | `SWPC_POLL_MINUTES` (5 in `.env.example`). |
-| End-to-end latency | Not measured. A row is visible after the next poll and a reload of the page. The page does not refresh itself. |
+| End-to-end latency | Not measured. A Kp row is visible after the next poll and a reload of the page. The rings do not refresh themselves. The hero paragraph is fetched again every five minutes, and the API writes a new one at the next UTC hour. |
 | Processing level | Real-time. The API body says `processing_level: real-time`. |
 | History we keep | The day call asks for 24 hours of SWPC 1-minute Kp (limit 2000). The longer rings ask for 11 × 365 days of GFZ Kp (limit 40000). GFZ publishes the series since 1932. |
 
@@ -68,14 +68,15 @@ The poller stores the rows. The page asks the API for them. FastAPI checks the w
 |---|---|---|---|
 | Page | React, built with Vite | Components for the hero, the rings, CSV download, and About. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md), [ADR 0021](../decisions/0021-react-vite-page-with-svg-radial-plots.md) |
 | Picture | SVG | Each segment can fade and take a G-scale color; polar↔Cartesian morph stays in SVG. | [ADR 0020](../decisions/0020-radial-time-plots-for-space-weather.md), [ADR 0029](../decisions/0029-radial-cartesian-unwind-toggle.md) |
-| API | FastAPI | The page reads Kp through GET routes. | [ADR 0006](../decisions/0006-fastapi-for-backend-api.md) |
+| API | FastAPI | The page reads Kp through GET routes. The hourly solar paragraph is `GET /api/v1/solar-summary`. | [ADR 0006](../decisions/0006-fastapi-for-backend-api.md), [ADR 0041](../decisions/0041-hourly-solar-summary-grok-locally.md) |
 | Runtime | nginx in the `web` container | Static files, and `/api` stays on the page's origin. | [ADR 0014](../decisions/0014-when-to-use-more-than-one-docker-container.md) |
 
-Key code: [`web/src/App.jsx`](../../web/src/App.jsx), [`web/src/SuviGallery.jsx`](../../web/src/SuviGallery.jsx), [`web/src/kp.js`](../../web/src/kp.js), [`web/src/plotLayout.js`](../../web/src/plotLayout.js), [`web/src/RadialPlot.jsx`](../../web/src/RadialPlot.jsx), [`web/src/solarRv.js`](../../web/src/solarRv.js), [`web/src/SolarRvChart.jsx`](../../web/src/SolarRvChart.jsx), [`api/ti_api/main.py`](../../api/ti_api/main.py).
+Key code: [`web/src/App.jsx`](../../web/src/App.jsx), [`web/src/SuviGallery.jsx`](../../web/src/SuviGallery.jsx), [`web/src/kp.js`](../../web/src/kp.js), [`web/src/plotLayout.js`](../../web/src/plotLayout.js), [`web/src/RadialPlot.jsx`](../../web/src/RadialPlot.jsx), [`web/src/solarRv.js`](../../web/src/solarRv.js), [`web/src/SolarRvChart.jsx`](../../web/src/SolarRvChart.jsx), [`api/ti_api/main.py`](../../api/ti_api/main.py), [`api/ti_api/solar_summary.py`](../../api/ti_api/solar_summary.py).
 
 ## 6. Known limitations
 - The day ring is an SWPC estimate. The longer rings are GFZ Kp. They are not the same product. A GFZ nowcast is labeled `definitive: false` on the API row. The ring draws the number either way. The daily GFZ file also contains ap and F10.7. That whole file is kept in the raw zone with a sha256 manifest. The rings read Kp only.
-- The page does not poll. Reload it to see a newer minute.
+- The rings do not poll. Reload the page to see a newer Kp minute. The hero paragraph is the exception: it is requested again every five minutes.
+- The hourly paragraph is a summary of stored real-time numbers. It is not a SWPC forecast. Without `XAI_API_KEY`, the wording is a fixed rule. With a local key, Grok writes it, and the page labels that text as AI-generated. Production does not call Grok yet. The in-memory hour cache is lost if the API container restarts.
 - Radius auto-scale makes a quiet day look as large as a storm. The G-scale colors and the fixed 0–9 switch are there for that. The under-plot readout and CSV have the exact numbers.
 - Alerts, solar wind, and GOES X-ray stay on Grafana. This page draws Kp, one SUVI timestamp, and the solar radial-velocity scatter. Satellite altitude is on Satellite Tracking. The SUVI pictures do not update. The colors are NOAA's display of extreme ultraviolet, which the eye cannot see. [SWPC](https://www.spaceweather.gov/products/goes-solar-ultraviolet-imager-suvi) notes that GOES enters Earth's shadow for up to about an hour a day near the equinoxes, so the live feed can gap. Viewport checks for this gallery: 320, 375, and 1280 px.
 - The hero background is Phil Hart’s Exmouth (20 Apr 2023) total-eclipse corona photograph at 40% opacity over black (`assets/brand/CoronaExmouth_Hart_1920.jpg`, CC BY-NC-SA 4.0). A credit line links to his expedition write-up.
@@ -89,7 +90,7 @@ Key code: [`web/src/App.jsx`](../../web/src/App.jsx), [`web/src/SuviGallery.jsx`
 - **Hardest problem:** The SWPC files are short, and they are a different product from GFZ. The long rings call `GET /api/v1/kp-gfz`, which allows 4200 days. The 1-minute route stays at 7 days.
 - **Trade-off I made:** SVG instead of Plotly for this picture, because one Plotly line cannot fade segment by segment. Plotly is still the plan for a normal line chart.
 - **How I know it works:** `web/src/kp.test.js` checks the bin average, the lap overwrite, the daily maximum, and the request windows. Playwright loads the page at 320, 375, 390, 1280, and 1440 px with a mocked API, and checks a failed API as well. Run both from `web/` with `npm test` and `npx playwright test`. The GitHub Actions workflow does not run them yet.
-- **If I had more time / at scale:** Refresh the page on a timer. Add the other tiles from the design brief.
+- **If I had more time / at scale:** Refresh the rings on a timer. Choose a production writer for the hourly paragraph. Add the other tiles from the design brief.
 - **Likely questions & my answers:**
   - Q: "Why is twelve o'clock not 'now'?" A: "Now is the moving head. Twelve o'clock is a fixed UTC boundary, so the same hour sits in the same place every lap."
   - Q: "Why can a quiet day fill the circle?" A: "The radius auto-scales to the largest value in that window. The label and the 0–9 switch tell you which scale you are looking at."

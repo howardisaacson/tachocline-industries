@@ -4,6 +4,8 @@
 fastapi==0.162.0
 uvicorn==0.54.0
 pydantic==2.14.3
+# Local solar-summary calls to Grok (issue #132). Same pin as ingest.
+httpx==0.28.1
 # The binary extra bundles libpq. The API does not shell out to psql.
 # https://www.psycopg.org/psycopg3/
 psycopg[binary]==3.3.8

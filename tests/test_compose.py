@@ -73,6 +73,8 @@ def test_api_service_uses_the_readonly_role() -> None:
     assert "context: ./api" in api
     assert "tachocline-api:0.1" in api
     assert "condition: service_completed_successfully" in api
+    assert "XAI_API_KEY:" in api
+    assert "GROK_MODEL:" in api
 
 
 def test_web_service_publishes_localhost_only() -> None:
@@ -83,6 +85,7 @@ def test_web_service_publishes_localhost_only() -> None:
     assert "tachocline-web:0.1" in web
     assert "127.0.0.1:${WEB_PORT:-8080}:80" in web
     assert "POSTGRES_" not in web
+    assert "XAI_API_KEY" not in web
 
 
 def test_cross_platform_detection_is_one_compose_file() -> None:

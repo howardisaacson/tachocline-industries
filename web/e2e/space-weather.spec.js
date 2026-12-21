@@ -23,6 +23,23 @@ test.beforeEach(async ({ page }) => {
   // Mock /api so CI needs no database or internet (issue #40).
   await page.route("**/api/**", async (route) => {
     const url = route.request().url();
+    if (url.includes("/api/v1/solar-summary")) {
+      await route.fulfill({
+        json: {
+          processing_level: "real-time",
+          hour_start: new Date().toISOString(),
+          computed_at: new Date().toISOString(),
+          text: "The Sun is quiet this hour. GOES 0.1-0.8 nm X-ray flux is B1.7.",
+          writer: "rules",
+          goes_class: "B1.7",
+          goes_peak_class: "B1.7",
+          wind_speed_km_s: 352,
+          estimated_kp: 5.2,
+          alert_count: 0,
+        },
+      });
+      return;
+    }
     if (url.includes("/api/v1/kp-interpretation")) {
       await route.fulfill({
         json: {
@@ -198,6 +215,8 @@ test.beforeEach(async ({ page }) => {
 test("layout at 375, 768, and 1280 with no horizontal scroll at 320", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("5.20");
+  await expect(page.getByText("The Sun is quiet this hour.")).toBeVisible();
+  await expect(page.getByText("Rule-based summary of real-time NOAA measurements.")).toBeVisible();
   await expect(page.getByRole("link", { name: "About" }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Satellite Tracking" }).first()).toBeVisible();
   await expect(page.locator(".logo-mark")).toHaveAttribute("src", "/brand/ti-logo.svg");
@@ -216,6 +235,7 @@ test("layout at 375, 768, and 1280 with no horizontal scroll at 320", async ({ p
 
   await page.setViewportSize({ width: 375, height: 812 });
   await assertNoHorizontalScroll(page);
+  await expect(page.getByText("The Sun is quiet this hour.")).toBeVisible();
   await expect(page.getByText("about average for the last 7 days")).toBeVisible();
   await expect(page.getByRole("heading", { name: "The Sun at six wavelengths" })).toBeVisible();
   const phoneSuvi = page.locator("#suvi img");
@@ -250,6 +270,10 @@ test("layout at 375, 768, and 1280 with no horizontal scroll at 320", async ({ p
   expect(monthPhone.y).toBeGreaterThan(dayPhone.y + dayPhone.height - 1);
   expect(yearPhone.y).toBeGreaterThan(monthPhone.y + monthPhone.height - 1);
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  await assertNoHorizontalScroll(page);
+  await expect(page.getByText("The Sun is quiet this hour.")).toBeVisible();
+
   await page.setViewportSize({ width: 768, height: 900 });
   await assertNoHorizontalScroll(page);
   const dayTablet = await day.boundingBox();
@@ -280,6 +304,10 @@ test("layout at 375, 768, and 1280 with no horizontal scroll at 320", async ({ p
   expect(yearWide.x).toBeGreaterThan(monthWide.x + 100);
   expect(Math.abs(monthWide.y - dayWide.y)).toBeLessThan(24);
   expect(Math.abs(yearWide.y - dayWide.y)).toBeLessThan(24);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await assertNoHorizontalScroll(page);
+  await expect(page.getByText("The Sun is quiet this hour.")).toBeVisible();
 });
 
 test("About markdown renders at mobile and desktop widths", async ({ page }) => {
@@ -388,6 +416,7 @@ test("shows an empty ring when the API fails", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
   await expect(page.getByRole("alert")).toContainText("did not return Kp");
+  await expect(page.getByText("The hourly solar assessment is unavailable.")).toBeVisible();
   await expect(page.getByText("No stored value on this lap.").first()).toBeVisible();
 });
 
