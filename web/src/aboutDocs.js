@@ -59,6 +59,9 @@ export function rewriteAboutHref(href) {
   if (cleaned === "data-links.md") {
     return "/links";
   }
+  if (cleaned === "power-grids.md") {
+    return "/power-grids";
+  }
   if (
     cleaned.startsWith("decisions/") ||
     cleaned.startsWith("research/") ||

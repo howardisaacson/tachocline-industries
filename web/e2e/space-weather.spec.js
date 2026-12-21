@@ -358,6 +358,30 @@ test("workflow page layout and Mermaid at 375, 768, 1280", async ({ page }) => {
   );
 });
 
+test("power grids explainer at 320, 375, 768, and 1280", async ({ page }) => {
+  for (const width of [320, 375, 768, 1280]) {
+    await page.setViewportSize({ width, height: width === 320 ? 700 : 900 });
+    await page.goto("/power-grids");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(
+      "Space weather and power grids",
+    );
+    await expect(page.locator('nav[aria-label="Primary"] a[href="/power-grids"]')).toBeVisible();
+    await expect(page.getByText("It is not a forecast")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Québec, 13 March 1989" })).toBeVisible();
+    await expect(page.getByText("G5, extreme")).toBeVisible();
+    await expect(page.getByRole("link", { name: "electric power transmission" })).toHaveAttribute(
+      "href",
+      "https://www.swpc.noaa.gov/impacts/electric-power-transmission",
+    );
+    await assertNoHorizontalScroll(page);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/about/power-grids");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("power grids");
+  await assertNoHorizontalScroll(page);
+});
+
 test("links page lists data sources at 375, 768, 1280", async ({ page }) => {
   for (const width of [375, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
@@ -367,6 +391,7 @@ test("links page lists data sources at 375, 768, 1280", async ({ page }) => {
     );
     await expect(page.locator('nav[aria-label="Primary"] a[href="/links"]')).toBeVisible();
     await expect(page.getByRole("heading", { name: "Solar wind (NOAA SWPC)" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Geomagnetic storms and power grids" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Credits and terms" })).toBeVisible();
     const plasma = page.getByRole("link", { name: "Real-time solar wind, 1-minute plasma" });
     const mag = page.getByRole("link", { name: "Real-time solar wind, 1-minute magnetic field" });
