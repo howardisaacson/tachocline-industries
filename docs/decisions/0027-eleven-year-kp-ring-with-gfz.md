@@ -31,7 +31,7 @@ The public space-weather page shows **four** radial Kp clocks:
 | One year | 365 days | Daily max of GFZ 3-hour Kp |
 | 11 years | 11 × 365 days from 1 Jan 1932 | Daily max of GFZ 3-hour Kp (nowcasts may appear until the daily file replaces them) |
 
-All other rules from ADR 0020 stay: angle is time (12 o’clock start, clockwise), radius is Kp with auto-scale (optional fixed 0–9), radar-sweep overwrite on UTC lap boundaries, SVG drawing ([ADR 0021](0021-react-vite-page-with-svg-radial-plots.md)), table + CSV per plot, layout per [ADR 0012](0012-responsive-design-mobile-and-desktop.md) (day first; single column &lt; 640 px; row layout at ≥ 1024 px with room for four tiles).
+All other rules from ADR 0020 stay: angle is time (12 o’clock start, clockwise), radius is Kp with auto-scale (optional fixed 0–9), radar-sweep overwrite on UTC lap boundaries, SVG drawing ([ADR 0021](0021-react-vite-page-with-svg-radial-plots.md)), layout per [ADR 0012](0012-responsive-design-mobile-and-desktop.md) (day first; single column &lt; 640 px; row layout at ≥ 1024 px with room for four tiles).
 
 ## Consequences
 - Easier: docs match the live page; the solar-cycle story is visible.

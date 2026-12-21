@@ -8,7 +8,6 @@ import {
   gScale,
   radialBins,
   samplesFromRows,
-  toCsv,
 } from "./kp.js";
 import { RadialPlot } from "./RadialPlot.jsx";
 import { SiteChrome } from "./SiteChrome.jsx";
@@ -262,7 +261,6 @@ function PlotCard({ plot, state, fixedScale }) {
   const geometry = ready
     ? radialBins({ samples, nowMs: state.nowMs, plot: plot.id })
     : { binCount: 1, bins: [], max: 0, periodMs: 1 };
-  const csvRows = [...geometry.bins].sort((left, right) => right.time - left.time);
 
   return (
     <article className="plot-card">
@@ -281,7 +279,6 @@ function PlotCard({ plot, state, fixedScale }) {
         geometry={geometry}
         nowMs={ready ? state.nowMs : Date.UTC(2026, 0, 1)}
         fixedScale={fixedScale}
-        onDownloadCsv={() => download(`${plot.id}-kp.csv`, toCsv(csvRows))}
       />
       <p className="interpretation">{sentenceFor(plot, state)}</p>
       <Link className="interpretation-link" to="/about/space-weather#how-the-sentence-is-worked-out">
@@ -348,14 +345,4 @@ function failedFeeds(state) {
   if (!state.pages.minute.ok) names.push("1-minute Kp");
   if (!state.pages.gfz.ok) names.push("GFZ Kp");
   return names;
-}
-
-function download(filename, csv) {
-  const blob = new Blob([csv], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
 }
