@@ -21,6 +21,12 @@ Each entry is a live URL plus one sentence. Credits and citation notes are at th
 - [SWPC planetary K-index, 3-hourly](https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json): NOAA's 3-hour Kp values; the [product page](https://www.spaceweather.gov/products/planetary-k-index) explains the index.
 - [GFZ Kp since 1932](https://kp.gfz.de/app/files/Kp_ap_Ap_SN_F107_since_1932.txt): the official Kp and ap record from GFZ Potsdam, back-filling the month, year and 11-year plots ([GFZ Kp home](https://kp.gfz.de/en/); cite as [doi:10.5880/Kp.0001](https://doi.org/10.5880/Kp.0001)).
 
+## Geomagnetic storms and power grids
+
+- [NOAA Space Weather Scales](https://www.swpc.noaa.gov/noaa-scales-explanation): the G-scale (geomagnetic storms, from Kp) and the R-scale (radio blackouts, from the X-ray flare). The power-grid page quotes the power-system line at each G level.
+- [Electric power transmission](https://www.swpc.noaa.gov/impacts/electric-power-transmission): NOAA's explanation of geomagnetically induced currents in long conductors, including the 13 March 1989 Canadian blackout.
+- [Hydro-Québec, March 1989 blackout](https://www.hydroquebec.com/learning/notions-de-base/tempete-mars-1989.html): the grid operator's account of that blackout. This site does not ingest Hydro-Québec data.
+
 ## Space weather alerts
 
 - [SWPC alerts, watches and warnings](https://services.swpc.noaa.gov/products/alerts.json): NOAA's official space-weather alert messages; the [product page](https://www.spaceweather.gov/products/alerts-watches-and-warnings) explains each type.
@@ -44,7 +50,8 @@ Each entry is a live URL plus one sentence. Credits and citation notes are at th
 
 ## Credits and terms
 
-- **NOAA SWPC:** public real-time space-weather products. Credit NOAA Space Weather Prediction Center on pages that show the data. Feeds are provisional / real-time unless marked otherwise.
+- **NOAA SWPC:** public real-time space-weather products. Credit NOAA Space Weather Prediction Center on pages that show the data. Feeds are provisional / real-time unless marked otherwise. The G-scale and the electric-power explainer are NOAA's descriptions, not TI measurements.
+- **Hydro-Québec:** the March 1989 blackout account linked from the power-grid page. Tachocline does not ingest Hydro-Québec data.
 - **GFZ German Research Centre for Geosciences:** Kp, ap, Ap, SN, and F10.7 series. Cite Matzka, J., Stolle, C., Yamazaki, Y., Bronkalla, O. and Morschhauser, A., 2021. The geomagnetic Kp index and derived indices of geomagnetic activity. *Space Weather*, doi:[10.5880/Kp.0001](https://doi.org/10.5880/Kp.0001). See also [kp.gfz.de](https://kp.gfz.de/en/).
 - **CelesTrak:** GP elements used for the public perigee chart. Credit CelesTrak (Dr. T.S. Kelso). The [usage policy](https://celestrak.org/usage-policy.php) (updated 2026 May 22) is an access rule: download only what you need, once per update (GP data every 2 hours), and stop on any HTTP status other than 200. It is not a license to republish Space-Track data.
 - **Space-Track (18th Space Defense Squadron):** the [user agreement](https://www.space-track.org/documentation) forbids transferring the data or analysis of it without approval. Tachocline does not put Space-Track rows, or altitudes and rates derived from them, on the public site or the public API. Local Grafana may still read them.

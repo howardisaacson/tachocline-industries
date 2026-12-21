@@ -58,7 +58,7 @@ Phased milestones. Each phase ends with something demoable, its About pages writ
 - [x] Handle de-orbited satellites: confirm decay from SATCAT, stop the GP poll, keep history, and record lifetime, scenario, and drag status. Swift is the first worked example (issue #118, [ADR 0039](decisions/0039-confirm-decay-from-satcat-before-stopping-gp-polls.md), [swift-decay.md](research/swift-decay.md)). ADR 0039 is Proposed.
 - [ ] **Rust (PyO3) propagation/drag module** benchmarked against Python, [ADR 0015](decisions/0015-where-rust-could-fit.md) **[H9]**
 - [ ] **Sun-as-a-star:** compare solar activity with stellar activity (S-index, Ca II H&K) from Howard's domain **[H7]**
-- [ ] **Space weather → power grids:** "impact of flare/storm X on power grids" explainer **[H8]**
+- [x] **Space weather → power grids:** explainer at `/power-grids` from NOAA's G-scale and the March 1989 Québec blackout (issue #56). Not a damage forecast. **[H8]**
 
 - [ ] Stretch: ingestion anomaly-triage agent; ADS/arXiv literature agent ([ai-agents.md](ai-agents.md))
 - [ ] Experiment tracking (MLflow) once model variants multiply (new ADR)
