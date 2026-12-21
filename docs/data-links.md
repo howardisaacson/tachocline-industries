@@ -38,6 +38,7 @@ Each entry is a live URL plus one sentence. Credits and citation notes are at th
 
 ## Solar images
 
+- [GOES Solar Ultraviolet Imager (SUVI)](https://www.spaceweather.gov/products/goes-solar-ultraviolet-imager-suvi): six extreme-ultraviolet views of the Sun from the primary GOES satellite, labeled 94, 131, 171, 195, 284, and 304 angstroms. The home page shows one shared timestamp, GOES-19 from 2026-11-09 00:36 to 00:40 UTC, saved from `https://services.swpc.noaa.gov/images/animations/suvi/primary/`. It does not poll the live animation.
 - [NASA SDAC Solar Images](https://umbra.nascom.nasa.gov/newsite/images.html): NASA Goddard's Solar Data Analysis Center gallery of current solar images from several observatories (added by Howard 2026-10-30; not yet ingested).
 - [SDO AIA / LMSAL](https://aia.lmsal.com/index.htm): Atmospheric Imaging Assembly images and context from Lockheed Martin Solar and Astrophysics Laboratory ([LMSAL home](https://www.lmsal.com/)); not yet ingested.
 

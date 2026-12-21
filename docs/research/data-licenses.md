@@ -22,6 +22,8 @@ A 2005 Air Force Space Command letter, quoted on [CelesTrak's system notices](ht
 
 The real-time JSON products are US government works. Credit NOAA Space Weather Prediction Center on every page that plots them. The values are provisional until a product says otherwise. Pages already do this on the home page and the Links page.
 
+The SUVI composite PNGs on the same service are US government works too. Checked 2026-11-09. The home page keeps one GOES-19 timestamp (00:36–00:40 UTC) at the six wavelengths named on the [SUVI product page](https://www.spaceweather.gov/products/goes-solar-ultraviolet-imager-suvi). It does not rehost the live animation.
+
 ## GFZ
 
 The file `Kp_ap_Ap_SN_F107_since_1932.txt` says, in its header:

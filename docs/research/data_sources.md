@@ -45,6 +45,7 @@ Bonus (not satellite-native but related): `https://api.wheretheiss.at/v1/satelli
 - `https://services.swpc.noaa.gov/json/goes/primary/xrays-6-hour.json` (verified; 1-min `time_tag`, two energy bands 0.05–0.4 nm and 0.1–0.8 nm, `satellite: 18`). Also available as `-1-day`, `-3-day` and `-7-day` (not individually tested). Checked again 2026-10-25: keys are `time_tag` (with a `Z` suffix), `satellite`, `energy`, `flux`, `observed_flux`, `electron_correction`, and `electron_contaminaton` (that spelling is upstream). Issue #31 polls this 6-hour file only. The longer windows and the proton file are not polled.
 - `https://services.swpc.noaa.gov/json/goes/primary/integral-protons-6-hour.json` (verified)
 - Why: a log-scale time series that maps directly to flare classes (A/B/C/M/X). Good for threshold alerting and flare-event detection jobs.
+- SUVI images, checked 2026-11-09: `https://services.swpc.noaa.gov/images/animations/suvi/primary/{094,131,171,195,284,304}/`. Each directory lists `or_suvi-l2-ci*_g19_s*_e*_v1-0-2.png`. The home page stores one start time that existed in all six directories, `s20261109T003600Z`. The [product page](https://www.spaceweather.gov/products/goes-solar-ultraviolet-imager-suvi) labels those channels in angstroms. Not polled.
 
 **3. Kp index, alerts, aurora**: ☀️ geomagnetic response
 - `https://services.swpc.noaa.gov/json/planetary_k_index_1m.json` (verified, 1-min estimated Kp). Checked again 2026-10-25: keys are `time_tag`, `kp_index`, `estimated_kp`, and `kp`. Issue #32 polls this file.
