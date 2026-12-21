@@ -18,6 +18,10 @@ export function loadInterpretation() {
   return getJson("/api/v1/kp-interpretation");
 }
 
+export function loadSolarSummary() {
+  return getJson("/api/v1/solar-summary");
+}
+
 export function loadSolarRv(nowMs) {
   return readPage(solarRvRequestPath(nowMs));
 }

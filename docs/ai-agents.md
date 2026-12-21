@@ -1,6 +1,6 @@
 # AI agents and Tachocline Industries
 
-> **Status:** plan. Decision: [ADR 0017](decisions/0017-where-ai-agents-fit.md). Nothing here is built yet.
+> **Status:** plan. Decision: [ADR 0017](decisions/0017-where-ai-agents-fit.md). A local hourly landing-page summary is the first slice ([ADR 0041](decisions/0041-hourly-solar-summary-grok-locally.md), issue #132). The full briefing agent in #43 is not built yet.
 
 Two separate topics: **(a)** using AI coding agents to *build* TI, and **(b)** putting agents *inside* the product. Both are good interview material if handled honestly.
 

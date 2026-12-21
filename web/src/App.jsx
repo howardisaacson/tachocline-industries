@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { loadInterpretation, loadKp, loadSolarRv } from "./api.js";
+import { loadInterpretation, loadKp, loadSolarRv, loadSolarSummary } from "./api.js";
 import {
   MONTH_MS,
   YEAR_MS,
@@ -66,6 +66,7 @@ const PLOTS = [
 export function App() {
   const [fixedScale, setFixedScale] = useState(false);
   const [state, setState] = useState({ status: "loading" });
+  const [summary, setSummary] = useState({ status: "loading" });
 
   useEffect(() => {
     const nowMs = Date.now();
@@ -89,6 +90,26 @@ export function App() {
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    async function refresh() {
+      try {
+        const page = await loadSolarSummary();
+        if (!cancelled) setSummary({ status: "ready", page });
+      } catch (error) {
+        if (!cancelled) setSummary({ status: "error", message: error.message });
+      }
+    }
+    refresh();
+    // The API caches one paragraph per UTC hour. Asking every five
+    // minutes picks up the new hour without calling Grok on each view.
+    const timer = setInterval(refresh, 5 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
   const latest = latestMinute(state);
   const g = latest == null ? null : gScale(latest.estimated_kp);
   const failures = failedFeeds(state);
@@ -107,10 +128,8 @@ export function App() {
           <p className="eyebrow">Real-time · NOAA SWPC estimated Kp</p>
           <h1>{latest == null ? "Kp —" : `Kp ${Number(latest.estimated_kp).toFixed(2)}`}</h1>
           <p className="gscale">{g ?? "Below G1"}</p>
-          <p className="lede">
-            Geomagnetic activity as a clock. Angle is time, clockwise from the
-            top. Distance from the center is Kp. A bright head marks now.
-          </p>
+          <p className="lede">{ledeText(summary)}</p>
+          <p className="lede-note">{ledeNote(summary)}</p>
           <a className="button" href="#plots">
             Explore
           </a>
@@ -290,6 +309,24 @@ function rowsFor(plot, state) {
     const time = Date.parse(row.time_tag);
     return time >= start && time < state.nowMs;
   });
+}
+
+function ledeText(summary) {
+  if (summary.status === "loading") return "Checking how active the Sun is…";
+  if (summary.status !== "ready" || !summary.page?.text) {
+    return "The hourly solar assessment is unavailable.";
+  }
+  return summary.page.text;
+}
+
+function ledeNote(summary) {
+  if (summary.status !== "ready") {
+    return "Summary of real-time NOAA measurements. Not a forecast.";
+  }
+  if (summary.page.writer === "grok") {
+    return "AI-generated summary of real-time NOAA measurements. Not a forecast.";
+  }
+  return "Rule-based summary of real-time NOAA measurements. Not a forecast.";
 }
 
 function latestMinute(state) {

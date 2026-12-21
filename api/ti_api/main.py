@@ -19,6 +19,8 @@ and 3300 rows. Minute-level routes stay at seven days.
 ``GET /api/v1/kp-interpretation`` does not take a window. It aggregates
 the stored Kp itself. ``GET /api/v1/solar-rv`` defaults to 7 days and
 allows 14, which is as far back as the table is kept.
+``GET /api/v1/solar-summary`` returns one hourly paragraph about solar
+activity (issue #132).
 """
 
 from __future__ import annotations
@@ -50,6 +52,11 @@ from ti_api.queries import (
     SOLAR_WIND_SQL,
     SOURCES_SQL,
     STATUS_SQL,
+)
+from ti_api.solar_summary import (
+    GOES_LONG,
+    build_summary,
+    facts_from_rows,
 )
 
 # One minute of solar wind, times a week, is about ten thousand rows.
@@ -714,6 +721,57 @@ def satellite_status(
     return StatusPage(
         limit=limit,
         rows=[StatusRow.model_validate(row) for row in rows],
+    )
+
+
+class SolarSummaryBody(BaseModel):
+    """One hourly paragraph for the landing-page lede (issue #132)."""
+
+    processing_level: Literal["real-time"] = "real-time"
+    hour_start: datetime
+    computed_at: datetime
+    text: str
+    writer: Literal["grok", "rules"]
+    goes_class: str | None
+    goes_peak_class: str | None
+    wind_speed_km_s: float | None
+    estimated_kp: float | None
+    alert_count: int
+
+
+@router.get("/solar-summary", response_model=SolarSummaryBody)
+def solar_summary(
+    conn: Annotated[psycopg.Connection, Depends(get_connection)],
+    now: Annotated[datetime, Depends(utc_now)],
+) -> SolarSummaryBody:
+    """Hourly assessment of solar activity from stored NOAA rows.
+
+    Locally, Grok writes the paragraph when ``XAI_API_KEY`` is set. The
+    reply must use only those numbers. Otherwise, and in production
+    until a provider is chosen, fixed rules write it. The paragraph is
+    cached for the UTC hour. It is not a forecast.
+    """
+    moment = now.astimezone(UTC)
+    goes_rows = _query(
+        conn,
+        GOES_SQL,
+        (moment - timedelta(hours=6), moment, GOES_LONG, GOES_LONG, 360),
+    )
+    wind_rows = _query(conn, SOLAR_WIND_SQL, (moment - timedelta(hours=6), moment, 1))
+    kp_rows = _query(conn, KP_1M_SQL, (moment - timedelta(hours=6), moment, 5))
+    alert_rows = _query(conn, ALERTS_SQL, (moment - timedelta(hours=24), moment, 20))
+    facts = facts_from_rows(moment, goes_rows, wind_rows, kp_rows, alert_rows)
+    summary = build_summary(facts, moment)
+    return SolarSummaryBody(
+        hour_start=summary.hour_start,
+        computed_at=summary.computed_at,
+        text=summary.text,
+        writer=summary.writer,
+        goes_class=facts.goes_class,
+        goes_peak_class=facts.goes_peak_class,
+        wind_speed_km_s=facts.wind_speed_km_s,
+        estimated_kp=facts.estimated_kp,
+        alert_count=facts.alert_count,
     )
 
 
