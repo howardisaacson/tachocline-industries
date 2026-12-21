@@ -5,10 +5,10 @@
 - **Deciders:** Howard Isaacson
 
 ## Context
-[ADR 0027](0027-eleven-year-kp-ring-with-gfz.md) (and earlier [ADR 0020](0020-radial-time-plots-for-space-weather.md)) keep radial Kp clocks as the distinctive default. Exact reading is already helped by the table, CSV, and under-plot readout. Some visitors still want a familiar time-on-x chart. [ADR 0020](0020-radial-time-plots-for-space-weather.md) considered “both” as option C and deferred full line charts. Issue #94 asks for a per-plot toggle that **animates** the same SVG points from the circle into a Cartesian series and back, like a rotary telephone dial spinning home.
+[ADR 0027](0027-eleven-year-kp-ring-with-gfz.md) (and earlier [ADR 0020](0020-radial-time-plots-for-space-weather.md)) keep radial Kp clocks as the distinctive default. Exact reading is already helped by the under-plot readout. Some visitors still want a familiar time-on-x chart. [ADR 0020](0020-radial-time-plots-for-space-weather.md) considered “both” as option C and deferred full line charts. Issue #94 asks for a per-plot toggle that **animates** the same SVG points from the circle into a Cartesian series and back, like a rotary telephone dial spinning home.
 
 ## Options considered
-### A. Keep radial only; rely on table + CSV
+### A. Keep radial only; rely on the under-plot readout
 - Pros: already shipped; no animation work.
 - Cons: no familiar chart for interviewers who expect time on x.
 
@@ -26,7 +26,7 @@ We will use **option C**. Each Kp tile keeps radial as the default. A small **Ch
 ## Consequences
 - Easier: visitors can flip to a familiar chart without leaving the page; interviews can show custom SVG animation.
 - Harder: hit-testing and labels must work in both geometries; Playwright needs a mobile tap check.
-- Does not replace the table or CSV. Does not introduce Plotly for this path.
+- Does not introduce Plotly for this path.
 
 ## How to explain this in an interview
 "The default is still the radial Kp clock. Each tile has a Change Data View control that morphs the same SVG points into a time-on-x chart and back, about a second, like a rotary dial unwinding. Reduced-motion skips the tween. Both views share one bin list, so the numbers never disagree."
