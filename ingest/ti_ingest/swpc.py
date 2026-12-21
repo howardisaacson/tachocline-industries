@@ -8,15 +8,19 @@ the medallion pattern. ``ti_ingest.load`` validates the JSON and upserts it.
 
 One run makes one GET per file. A 4xx response is logged and not
 retried: repeating a "not found" or "slow down" does not help, and it
-can get a client blocked. The next attempt is the next scheduled run.
+can get a client blocked. A 200 whose body is not a JSON array is
+retried once (issue #120). The bad file stays on disk. The next
+attempt after that is the next scheduled run.
 
 httpx timeouts: https://www.python-httpx.org/advanced/timeouts/
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -183,13 +187,63 @@ def write_raw(
     return path
 
 
+def json_array_error(body: bytes) -> str | None:
+    """None when ``body`` is a JSON array. Otherwise a short ingest error.
+
+    A complete HTTP 200 can still be invalid JSON. On 2026-11-10 the
+    GOES file failed this way twice, at a byte offset past a normal
+    file, and the next poll succeeded (issue #120). This check is the
+    shared gate for that retry. It does not validate individual rows.
+    """
+    try:
+        payload = json.loads(body)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        text = f"{type(exc).__name__}: {exc}"
+        return text if len(text) <= 500 else text[:499] + "…"
+    if not isinstance(payload, list):
+        return "SWPC body is not a JSON array"
+    return None
+
+
+def retry_invalid_json(
+    first: FetchResult,
+    again: Callable[[], FetchResult],
+) -> list[FetchResult]:
+    """Keep a bad landing and call ``again`` once.
+
+    No file, or a file that is a JSON array, is returned alone. A 4xx
+    never reaches ``again``, because those results have no path. The
+    caller names the second file so the minute-resolution landing path
+    does not replace the bad bytes.
+    """
+    if first.path is None:
+        return [first]
+    try:
+        body = first.path.read_bytes()
+    except OSError as exc:
+        logger.error("Could not re-read landed %s: %s", first.product, exc)
+        return [first]
+    problem = json_array_error(body)
+    if problem is None:
+        return [first]
+    logger.warning(
+        "%s is not a JSON array (%s bytes, %s); retrying once",
+        first.product,
+        len(body),
+        problem,
+    )
+    return [first, again()]
+
+
 def fetch_product(
     client: httpx.Client,
     raw_dir: Path,
     product: SwpcProduct,
     when: datetime,
+    *,
+    file_stem: str | None = None,
 ) -> FetchResult:
-    """GET one file once. Do not call this in a retry loop."""
+    """GET one file once. The JSON retry lives in ``poll_swpc``."""
     try:
         response = client.get(product.url)
     except httpx.TransportError as exc:
@@ -219,7 +273,12 @@ def fetch_product(
         return FetchResult(product.name, status, None, f"HTTP {status}", False)
 
     try:
-        path = write_raw(raw_dir, when, product.name, response.content)
+        path = write_raw(
+            raw_dir,
+            when,
+            file_stem or product.name,
+            response.content,
+        )
     except OSError as exc:
         logger.error("Could not write raw %s: %s", product.name, exc)
         return FetchResult(product.name, status, None, str(exc), False)
@@ -234,16 +293,28 @@ def poll_swpc(
     *,
     now: datetime | None = None,
 ) -> list[FetchResult]:
-    """Fetch both products once. Same timestamp so the two files pair up.
+    """Fetch both products. Same timestamp so the two files pair up.
 
-    Does not parse the JSON and does not open a database connection.
+    Does not open a database connection. A body that is not a JSON
+    array is saved, then fetched once more under a ``-retry1`` name.
     """
     moment = now if now is not None else datetime.now(UTC)
     logger.info("Fetching %s SWPC files into %s", len(PRODUCTS), raw_dir / SOURCE_DIR)
     results: list[FetchResult] = []
     for product in PRODUCTS:
-        result = fetch_product(client, raw_dir, product, moment)
-        results.append(result)
+        first = fetch_product(client, raw_dir, product, moment)
+        batch = retry_invalid_json(
+            first,
+            lambda product=product: fetch_product(
+                client,
+                raw_dir,
+                product,
+                moment,
+                file_stem=f"{product.name}-retry1",
+            ),
+        )
+        results.extend(batch)
+        result = batch[-1]
         if result.stop_run:
             logger.error(
                 "Stopping this SWPC run after %s (HTTP %s); skipping the other files",

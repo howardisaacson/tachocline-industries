@@ -15,6 +15,7 @@ from ti_ingest.swpc import (
     HTTP_TIMEOUT,
     SwpcConfigError,
     SwpcSettings,
+    json_array_error,
     landing_path,
     make_client,
     poll_swpc,
@@ -27,6 +28,49 @@ WHEN = datetime(2026, 10, 25, 19, 45, 12, tzinfo=UTC)
 
 def _client(handler: httpx.MockTransport) -> httpx.Client:
     return make_client("TachoclineIndustries/0.1 (test)", transport=handler)
+
+
+def test_json_array_error_names_a_torn_body_and_accepts_an_array() -> None:
+    assert json_array_error(b"[]") is None
+    assert json_array_error(b'[{"a": 1}]') is None
+    torn = json_array_error(b'[{"a": ')
+    assert torn is not None
+    assert torn.startswith("JSONDecodeError:")
+    assert json_array_error(b'{"a": 1}') == "SWPC body is not a JSON array"
+
+
+def test_invalid_json_is_kept_and_fetched_once(
+    tmp_path: Path,
+) -> None:
+    """Wind and mag share the GOES retry (issue #120)."""
+    counts = {"wind": 0, "mag": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url == WIND:
+            counts["wind"] += 1
+            if counts["wind"] == 1:
+                return httpx.Response(200, content=b'[{"proton_speed": ')
+            return httpx.Response(200, content=b"[]")
+        if url == MAG:
+            counts["mag"] += 1
+            return httpx.Response(200, content=b"[]")
+        raise AssertionError(f"unexpected URL {request.url}")
+
+    with _client(httpx.MockTransport(handler)) as client:
+        results = poll_swpc(client, tmp_path, now=WHEN)
+
+    assert counts == {"wind": 2, "mag": 1}
+    assert len(results) == 3
+    assert results[0].product == "rtsw_wind_1m"
+    assert results[1].product == "rtsw_wind_1m"
+    names = sorted(path.name for path in tmp_path.rglob("*.json"))
+    assert "20261025T194512Z_rtsw_wind_1m.json" in names
+    assert "20261025T194512Z_rtsw_wind_1m-retry1.json" in names
+    kept = next(
+        path for path in tmp_path.rglob("*.json") if path.name.endswith("wind_1m.json")
+    )
+    assert kept.read_bytes() == b'[{"proton_speed": '
 
 
 def test_landing_path_uses_utc_date_and_product() -> None:
@@ -64,7 +108,7 @@ def test_poll_saves_both_bodies_unchanged(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     wind_body = b'  [{"time_tag": "2026-10-25T19:45:00"}]\n'
-    mag_body = b"not-parsed-yet"
+    mag_body = b'[{"bt": 1}]\n'
     counts = {"wind": 0, "mag": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:

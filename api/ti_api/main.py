@@ -47,6 +47,7 @@ from ti_api.queries import (
     KP_3H_SQL,
     KP_DAY_SUMMARY_SQL,
     MAG_SQL,
+    PARSE_FAILURES_24H_SQL,
     PERIGEE_SQL,
     SOLAR_RV_SQL,
     SOLAR_WIND_SQL,
@@ -105,10 +106,15 @@ router = APIRouter()
 
 
 class HealthBody(BaseModel):
-    """``database`` is ``ok`` only after ``SELECT 1`` succeeds."""
+    """``database`` is ``ok`` only after ``SELECT 1`` succeeds.
+
+    ``parse_failures_24h`` counts JSON landings that did not parse in
+    the last 24 hours. A later successful poll does not clear it.
+    """
 
     status: Literal["ok", "degraded"]
     database: Literal["ok", "unavailable"]
+    parse_failures_24h: int = 0
 
 
 class SolarWindRow(BaseModel):
@@ -456,9 +462,15 @@ def _window(
 
 @router.get("/health", response_model=HealthBody)
 def health(conn: Annotated[psycopg.Connection, Depends(get_connection)]) -> HealthBody:
-    """Database reachability. HTTP 503 when the SELECT fails."""
+    """Database reachability. HTTP 503 when either SELECT fails.
+
+    ``parse_failures_24h`` is the JSON files that failed to parse in
+    the last day, including ones a later poll replaced with good data.
+    """
     _query(conn, HEALTH_SQL, ())
-    return HealthBody(status="ok", database="ok")
+    counts = _query(conn, PARSE_FAILURES_24H_SQL, ())
+    failures = int(counts[0]["parse_failures_24h"]) if counts else 0
+    return HealthBody(status="ok", database="ok", parse_failures_24h=failures)
 
 
 @router.get("/solar-wind", response_model=SolarWindPage)

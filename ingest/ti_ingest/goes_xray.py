@@ -10,9 +10,10 @@ verified. The 1-day and 7-day files are the same product with a longer
 window. They are not polled here. A laptop that is off for longer than
 six hours cannot backfill that gap from this file.
 
-One run makes one GET. A 4xx response is logged and not retried. The
-next attempt is the next scheduled run. The client, timeout, and
-``User-Agent`` are the same objects the solar-wind poller uses.
+One run makes one GET. A 4xx response is logged and not retried. A
+200 whose body is not a JSON array is saved and fetched once more
+(issue #120). The client, timeout, and ``User-Agent`` are the same
+objects the solar-wind poller uses.
 
 httpx timeouts: https://www.python-httpx.org/advanced/timeouts/
 """
@@ -25,7 +26,7 @@ from pathlib import Path
 
 import httpx
 
-from ti_ingest.swpc import FetchResult, write_raw
+from ti_ingest.swpc import FetchResult, retry_invalid_json, write_raw
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +50,10 @@ def fetch_xrays(
     client: httpx.Client,
     raw_dir: Path,
     when: datetime,
+    *,
+    file_stem: str | None = None,
 ) -> FetchResult:
-    """GET the 6-hour file once. Do not call this in a retry loop."""
+    """GET the 6-hour file once. The JSON retry lives in ``poll_goes_xray``."""
     try:
         response = client.get(PRODUCT_URL)
     except httpx.TransportError as exc:
@@ -82,7 +85,7 @@ def fetch_xrays(
         path = write_raw(
             raw_dir,
             when,
-            PRODUCT_NAME,
+            file_stem or PRODUCT_NAME,
             response.content,
             source_dir=SOURCE_DIR,
         )
@@ -105,12 +108,21 @@ def poll_goes_xray(
     *,
     now: datetime | None = None,
 ) -> list[FetchResult]:
-    """Fetch the X-ray file once. Does not parse JSON or open Postgres.
+    """Fetch the X-ray file. Does not open Postgres.
 
-    The list has one item so the job runner can store each attempted
-    file the same way it stores solar wind. There is no second file in
-    this job: integral protons are a different product and are not fetched.
+    A body that is not a JSON array is kept, then fetched once more
+    under ``xrays-6-hour-retry1`` so the bad bytes are not replaced.
+    Integral protons are a different product and are not fetched.
     """
     moment = now if now is not None else datetime.now(UTC)
     logger.info("Fetching GOES X-ray flux into %s", raw_dir / SOURCE_DIR)
-    return [fetch_xrays(client, raw_dir, moment)]
+    first = fetch_xrays(client, raw_dir, moment)
+    return retry_invalid_json(
+        first,
+        lambda: fetch_xrays(
+            client,
+            raw_dir,
+            moment,
+            file_stem=f"{PRODUCT_NAME}-retry1",
+        ),
+    )

@@ -193,6 +193,41 @@ def test_too_many_requests_is_not_retried(
     assert "not retrying" in caplog.text
 
 
+def test_invalid_json_is_kept_and_fetched_once(tmp_path: Path) -> None:
+    """Issue #120. A torn 200 stays on disk. One retry may replace the rows."""
+    good = json.dumps([xray_row()]).encode()
+    torn = b'[{"energy": "0.1-0.8nm"'
+    seen = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["n"] += 1
+        assert str(request.url) == PRODUCT_URL
+        if seen["n"] == 1:
+            return httpx.Response(200, content=torn)
+        return httpx.Response(200, content=good)
+
+    db = FakeDB()
+    execute_goes_job(
+        _settings(tmp_path),
+        _database(),
+        transport=httpx.MockTransport(handler),
+        connect_fn=lambda _database: db,
+        now=WHEN,
+    )
+
+    assert seen["n"] == 2
+    names = sorted(path.name for path in tmp_path.rglob("*.json"))
+    assert names == [
+        "20261025T203700Z_xrays-6-hour-retry1.json",
+        "20261025T203700Z_xrays-6-hour.json",
+    ]
+    kept = tmp_path / "goes_xray" / "2026-10-25" / names[1]
+    assert kept.read_bytes() == torn
+    assert db.logs[0][7].startswith("JSONDecodeError:")
+    assert db.logs[1][7] is None
+    assert list(db.tables) == [(MINUTE, 18, "0.1-0.8nm")]
+
+
 def test_model_reads_the_upstream_typo_and_ignores_extra_keys() -> None:
     row = XrayRow.model_validate(xray_row())
     assert row.time_tag == MINUTE

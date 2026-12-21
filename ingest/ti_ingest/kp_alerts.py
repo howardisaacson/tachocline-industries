@@ -11,9 +11,10 @@ to ``ti_ingest.load``. Three files, all named in
 
 The aurora grid and the solar-cycle file in that same note are not
 fetched. One run makes one GET per file. A 4xx response is logged and
-not retried. HTTP 429 skips the files still left in this run. The next
-attempt is the next scheduled run. The client, timeout, and
-``User-Agent`` are the same objects the solar-wind poller uses.
+not retried. HTTP 429 skips the files still left in this run. A 200
+whose body is not a JSON array is saved and fetched once more
+(issue #120). The client, timeout, and ``User-Agent`` are the same
+objects the solar-wind poller uses.
 
 httpx timeouts: https://www.python-httpx.org/advanced/timeouts/
 """
@@ -26,7 +27,7 @@ from pathlib import Path
 
 import httpx
 
-from ti_ingest.swpc import FetchResult, SwpcProduct, write_raw
+from ti_ingest.swpc import FetchResult, SwpcProduct, retry_invalid_json, write_raw
 
 logger = logging.getLogger(__name__)
 
@@ -66,8 +67,10 @@ def fetch_product(
     raw_dir: Path,
     product: SwpcProduct,
     when: datetime,
+    *,
+    file_stem: str | None = None,
 ) -> FetchResult:
-    """GET one file once. Do not call this in a retry loop."""
+    """GET one file once. The JSON retry lives in ``poll_kp_alerts``."""
     try:
         response = client.get(product.url)
     except httpx.TransportError as exc:
@@ -100,7 +103,7 @@ def fetch_product(
         path = write_raw(
             raw_dir,
             when,
-            product.name,
+            file_stem or product.name,
             response.content,
             source_dir=SOURCE_DIR,
         )
@@ -123,9 +126,10 @@ def poll_kp_alerts(
     *,
     now: datetime | None = None,
 ) -> list[FetchResult]:
-    """Fetch the three files once. Same timestamp so the landing names pair.
+    """Fetch the three files. Same timestamp so the landing names pair.
 
-    Does not parse the JSON and does not open a database connection.
+    Does not open a database connection. A body that is not a JSON
+    array is saved, then fetched once more under a ``-retry1`` name.
     """
     moment = now if now is not None else datetime.now(UTC)
     logger.info(
@@ -135,8 +139,19 @@ def poll_kp_alerts(
     )
     results: list[FetchResult] = []
     for product in PRODUCTS:
-        result = fetch_product(client, raw_dir, product, moment)
-        results.append(result)
+        first = fetch_product(client, raw_dir, product, moment)
+        batch = retry_invalid_json(
+            first,
+            lambda product=product: fetch_product(
+                client,
+                raw_dir,
+                product,
+                moment,
+                file_stem=f"{product.name}-retry1",
+            ),
+        )
+        results.extend(batch)
+        result = batch[-1]
         if result.stop_run:
             logger.error(
                 "Stopping this Kp/alerts run after %s (HTTP %s); "

@@ -70,6 +70,7 @@ def test_panels_are_full_width_rows() -> None:
         "SWPC alerts",
         "GOES X-ray flux",
         "Minutes since last good ingest",
+        "JSON parse failures, 24 h",
         "Narrow window",
     ]
     for panel in DASHBOARD["panels"]:
@@ -186,6 +187,16 @@ def test_pipeline_health_reads_ingest_log_only() -> None:
     assert _WRITE_SQL.search(sql) is None
     panel = _panels_by_title()["Minutes since last good ingest"]
     assert panel["fieldConfig"]["defaults"]["noValue"] == "no good ingest"
+    failures = _panels_by_title()["JSON parse failures, 24 h"]
+    failure_sql = _sql(failures)
+    assert failure_sql.startswith("SELECT")
+    assert "FROM ingest_log" in failure_sql
+    assert "JSONDecodeError:%" in failure_sql
+    assert "interval '24 hours'" in failure_sql
+    assert _WRITE_SQL.search(failure_sql) is None
+    steps = failures["fieldConfig"]["defaults"]["thresholds"]["steps"]
+    assert steps[1]["value"] == 1
+    assert steps[1]["color"] == "red"
 
 
 def test_dashboard_links_to_the_solar_wind_about_page() -> None:

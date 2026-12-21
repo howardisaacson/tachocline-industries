@@ -181,6 +181,27 @@ def test_poll_saves_each_body_unchanged(
     assert "Landed planetary_k_index_1m" in caplog.text
 
 
+def test_invalid_json_is_kept_and_fetched_once(tmp_path: Path) -> None:
+    """Kp and alerts share the GOES retry (issue #120)."""
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        if str(request.url) == PRODUCTS[0].url and seen.count(PRODUCTS[0].url) == 1:
+            return httpx.Response(200, content=b'[{"estimated_kp": ')
+        return httpx.Response(200, content=b"[]")
+
+    with _client(httpx.MockTransport(handler)) as client:
+        results = poll_kp_alerts(client, tmp_path, now=WHEN)
+
+    assert seen.count(PRODUCTS[0].url) == 2
+    assert seen.count(PRODUCTS[1].url) == 1
+    assert len(results) == 4
+    names = sorted(path.name for path in tmp_path.rglob("*.json"))
+    assert "20261025T203700Z_planetary_k_index_1m.json" in names
+    assert "20261025T203700Z_planetary_k_index_1m-retry1.json" in names
+
+
 def test_client_error_is_logged_and_the_other_files_still_fetch(tmp_path: Path) -> None:
     seen: list[str] = []
 
