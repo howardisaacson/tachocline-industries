@@ -163,3 +163,14 @@ WHERE epoch >= %s AND epoch < %s
 ORDER BY epoch DESC
 LIMIT %s
 """.strip()
+
+STATUS_SQL = """
+SELECT norad_cat_id, object_name, object_id, ops_status_code,
+       launch_date, decay_date, orbit_type, lifetime_days,
+       decay_scenario, decay_scenario_note, drag_status, drag_note,
+       source, confirmed_at, updated_at
+FROM satellite_status
+WHERE (%s::int IS NULL OR norad_cat_id = %s)
+ORDER BY norad_cat_id
+LIMIT %s
+""".strip()

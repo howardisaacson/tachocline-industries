@@ -454,6 +454,25 @@ td {
   margin-top: 2rem;
 }
 
+.decay-notes {
+  margin-top: 1.5rem;
+}
+
+.decay-note {
+  border-top: 1px solid rgba(240, 240, 250, 0.25);
+  padding: 0.75rem 0;
+}
+
+.decay-note h3 {
+  font-size: 1rem;
+  margin-bottom: 0.35rem;
+}
+
+.decay-note p {
+  margin: 0.35rem 0 0;
+  max-width: 48rem;
+}
+
 .perigee-frame {
   width: 100%;
   min-width: 0;

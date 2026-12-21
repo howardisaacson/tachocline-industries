@@ -153,6 +153,28 @@ def test_solar_rv_migration_adds_a_table_and_a_grant() -> None:
     assert "change-me" not in sql
 
 
+def test_satellite_status_migration_adds_a_table_and_a_grant() -> None:
+    """Issue #118. Earlier migrations are unchanged. The new file does not create a role."""
+    sql = (ROOT / "db" / "migrations" / "0008_satellite_status.sql").read_text(
+        encoding="utf-8"
+    )
+    unchanged = (ROOT / "db" / "migrations" / "0007_solar_rv.sql").read_text(
+        encoding="utf-8"
+    )
+    assert "satellite_status" not in unchanged
+    assert "\nBEGIN" not in sql
+    assert "\nCOMMIT" not in sql
+    assert "CREATE TABLE satellite_status" in sql
+    assert "PRIMARY KEY" in sql
+    assert "create_hypertable" not in sql
+    assert "CREATE ROLE" not in sql
+    assert "CREATE EXTENSION" not in sql
+    assert "GRANT SELECT ON TABLE satellite_status" in sql
+    assert "confirmed_at" in sql
+    assert "drag_status" in sql
+    assert "change-me" not in sql
+
+
 def test_readonly_role_does_not_embed_a_password() -> None:
     assert "CREATE ROLE" in SOLAR
     assert "GRANT SELECT ON TABLE" in SOLAR

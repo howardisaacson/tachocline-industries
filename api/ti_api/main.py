@@ -24,7 +24,7 @@ allows 14, which is as far back as the table is kept.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
 import psycopg
@@ -49,6 +49,7 @@ from ti_api.queries import (
     SOLAR_RV_SQL,
     SOLAR_WIND_SQL,
     SOURCES_SQL,
+    STATUS_SQL,
 )
 
 # One minute of solar wind, times a week, is about ten thousand rows.
@@ -75,6 +76,8 @@ MAX_KP3H_LIMIT = 3300
 # 40000 rows cover that ring. The SWPC minute routes stay at seven days.
 MAX_GFZ_RANGE = timedelta(days=4200)
 MAX_GFZ_LIMIT = 40000
+MAX_STATUS_LIMIT = 100
+DEFAULT_STATUS_LIMIT = 20
 # A decay rate needs the epoch just before the window. Fourteen days is
 # enough for the two-hour CelesTrak cadence and a daily Space-Track file.
 DECAY_LOOKBACK = timedelta(days=14)
@@ -330,6 +333,34 @@ class SolarRvPage(BaseModel):
     time_to: datetime
     limit: int
     rows: list[SolarRvRow]
+
+
+class StatusRow(BaseModel):
+    """One SATCAT status row. ``confirmed_at`` is set only after decay confirmation."""
+
+    norad_cat_id: int
+    object_name: str
+    object_id: str
+    ops_status_code: str | None
+    launch_date: date | None
+    decay_date: date | None
+    orbit_type: str | None
+    lifetime_days: int | None
+    decay_scenario: str | None
+    decay_scenario_note: str | None
+    drag_status: str
+    drag_note: str | None
+    source: str
+    confirmed_at: datetime | None
+    updated_at: datetime
+
+
+class StatusPage(BaseModel):
+    """CelesTrak SATCAT status. This is not the km/day decay rate."""
+
+    processing_level: Literal["satcat-status"] = "satcat-status"
+    limit: int
+    rows: list[StatusRow]
 
 
 class PerigeePage(BaseModel):
@@ -664,6 +695,25 @@ def satellite_perigee(
         time_to=end,
         limit=limit,
         rows=[PerigeeRow.model_validate(row) for row in rows],
+    )
+
+
+@router.get("/satellite-status", response_model=StatusPage)
+def satellite_status(
+    conn: Annotated[psycopg.Connection, Depends(get_connection)],
+    limit: Annotated[int, Query(ge=1, le=MAX_STATUS_LIMIT)] = DEFAULT_STATUS_LIMIT,
+    norad_cat_id: Annotated[int | None, Query(gt=0)] = None,
+) -> StatusPage:
+    """CelesTrak SATCAT status for the tracked set.
+
+    ``GET /api/v1/satellite-decay`` is the perigee rate in km/day.
+    This route is the catalog status, including a confirmed decay.
+    Space-Track is not a source for these rows.
+    """
+    rows = _query(conn, STATUS_SQL, (norad_cat_id, norad_cat_id, limit))
+    return StatusPage(
+        limit=limit,
+        rows=[StatusRow.model_validate(row) for row in rows],
     )
 
 

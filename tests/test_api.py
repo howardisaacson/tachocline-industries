@@ -28,6 +28,7 @@ from ti_api.queries import (
     SOLAR_RV_SQL,
     SOLAR_WIND_SQL,
     SOURCES_SQL,
+    STATUS_SQL,
 )
 
 NOW = datetime(2026, 10, 26, 5, 0, tzinfo=UTC)
@@ -115,6 +116,7 @@ def test_queries_are_selects_with_placeholders() -> None:
         KP_DAY_SUMMARY_SQL,
         PERIGEE_SQL,
         SOLAR_RV_SQL,
+        STATUS_SQL,
     ):
         assert sql.startswith("SELECT")
         assert _WRITE_SQL.search(sql) is None
@@ -345,6 +347,34 @@ def test_new_series_share_the_window_and_return_rows(client: TestClient) -> None
     missing = client.get("/api/v1/satellite-perigee", params={"norad_cat_id": 0})
     assert missing.status_code == 422
 
+    client.conn.rows = [  # type: ignore[attr-defined]
+        {
+            "norad_cat_id": 28485,
+            "object_name": "SWIFT",
+            "object_id": "2004-047A",
+            "ops_status_code": "D",
+            "launch_date": "2004-11-20",
+            "decay_date": "2026-11-04",
+            "orbit_type": "IMP",
+            "lifetime_days": 8019,
+            "decay_scenario": "uncontrolled_reentry",
+            "decay_scenario_note": "Uncontrolled re-entry.",
+            "drag_status": "unavailable",
+            "drag_note": "Unavailable.",
+            "source": "celestrak-satcat",
+            "confirmed_at": MINUTE,
+            "updated_at": MINUTE,
+        }
+    ]
+    status = client.get("/api/v1/satellite-status", params={"norad_cat_id": 28485})
+    assert status.status_code == 200
+    body = status.json()
+    assert body["processing_level"] == "satcat-status"
+    assert body["rows"][0]["lifetime_days"] == 8019
+    assert body["rows"][0]["drag_status"] == "unavailable"
+    assert client.conn.calls[-1][0] == STATUS_SQL  # type: ignore[attr-defined]
+    assert client.conn.calls[-1][1][:2] == (28485, 28485)  # type: ignore[attr-defined]
+
 
 def test_kp_3h_allows_a_year_and_rejects_a_longer_range(client: TestClient) -> None:
     """The year ring is 365 days of 3-hour rows. Minute routes stay at 7 days."""
@@ -443,6 +473,7 @@ def test_openapi_lists_the_read_routes(client: TestClient) -> None:
         "/api/v1/kp-gfz",
         "/api/v1/kp-interpretation",
         "/api/v1/satellite-decay",
+        "/api/v1/satellite-status",
         "/api/v1/solar-rv",
     }
     for path in paths:

@@ -29,7 +29,7 @@ Issue #49 is the first Drag Watch step: the bytes used later for a decay model m
 
 We will use **option A** for the three Drag Watch inputs in issue #49.
 
-Each successful landing of Space-Track `gp_history`, a CelesTrak SATCAT record, or the GFZ `Kp_ap_Ap_SN_F107_since_1932.txt` file writes `<raw filename>.manifest.json` with `source`, `product`, `url`, `retrieved_at`, `sha256`, and `bytes`. The hash is SHA-256 of the response body. SATCAT is fetched once a day for the five tracked catalog numbers and is not upserted. The starter set had no decay dates on the last catalog check; the `DECAY_DATE` field is still stored as published.
+Each successful landing of Space-Track `gp_history`, a CelesTrak SATCAT record, or the GFZ `Kp_ap_Ap_SN_F107_since_1932.txt` file writes `<raw filename>.manifest.json` with `source`, `product`, `url`, `retrieved_at`, `sha256`, and `bytes`. The hash is SHA-256 of the response body. SATCAT is fetched once a day for the five tracked catalog numbers. Issue #49 left those files in the raw zone only. [ADR 0039](0039-confirm-decay-from-satcat-before-stopping-gp-polls.md) later upserts them into `satellite_status`. The starter set had no decay dates on the last catalog check for #49; the `DECAY_DATE` field is still stored as published.
 
 ## Consequences
 

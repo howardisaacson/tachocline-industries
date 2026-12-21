@@ -1,6 +1,6 @@
 # About this page: Orbit decay
 
-> **Last reviewed:** 2026-11-01 · **Owner:** Howard Isaacson
+> **Last reviewed:** 2026-12-21 · **Owner:** Howard Isaacson
 >
 > Written from [the About template](../about-this-page-template.md) ([ADR 0009](../decisions/0009-about-this-page-for-every-section.md)).
 
@@ -12,7 +12,7 @@ Puts satellite perigee next to geomagnetic activity. The question is whether sto
 ## 2. What you're seeing
 The dashboard window defaults to the last 7 days, in UTC. Red shaded bands are annotations on every panel.
 
-- **Perigee altitude:** five series, kilometers. ISS (NORAD 25544), Landsat 8 (39084), Landsat 9 (49260), HST (20580), and Swift (28485). Dots are on because a two-hour series can be a single point, and a line with no dots would hide it. A jump upward on the station is what a reboost looks like. A steady decline is what drag looks like. Apogee stays in `satellite_gp` and is not plotted. Interesting when Swift's perigee is falling while the station's is flat or rising.
+- **Perigee altitude:** five series, kilometers. ISS (NORAD 25544), Landsat 8 (39084), Landsat 9 (49260), HST (20580), and Swift (28485). Dots are on because a two-hour series can be a single point, and a line with no dots would hide it. A jump upward on the station is what a reboost looks like. A steady decline is what drag looks like. Apogee stays in `satellite_gp` and is not plotted. Swift re-entered on 2026-11-04, so a recent window can show no new Swift points. Older epochs stay on the chart when the time range includes them.
 - **Perigee change:** the same five satellites, in kilometers per day. Zero is the center of the axis. Negative means perigee fell between this epoch and the previous one. The first epoch for a satellite is absent here, because a slope needs two points. Until the second poll lands, this panel is empty. That is the measurement, not a broken query.
 - **3-hour Kp:** `planetary_kp_3h.kp`, axis 0 to 9, with a horizontal line at 5. [NOAA's scale page](https://www.spaceweather.gov/noaa-scales-explanation) pairs Kp 5 with a minor geomagnetic storm (G1) and Kp 9 with the top of that scale. The shaded band uses the same rows: it starts at `time_tag` and lasts three hours. Quiet stretches have no band.
 

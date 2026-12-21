@@ -5,8 +5,10 @@ import {
   PERIGEE_WINDOW_MS,
   TRACKED_SATELLITES,
   chartGeometry,
+  decayedRows,
   perigeeRequestPath,
   seriesFromRows,
+  statusRequestPath,
 } from "./satellites.js";
 
 describe("perigee request", () => {
@@ -20,6 +22,20 @@ describe("perigee request", () => {
     assert.equal(to, now);
     assert.equal(params.get("limit"), "2000");
     assert.match(path, /^\/api\/v1\/satellite-perigee\?/);
+  });
+});
+
+describe("satellite status", () => {
+  it("asks the status route and keeps only confirmed decays", () => {
+    assert.equal(statusRequestPath(), "/api/v1/satellite-status");
+    const decayed = decayedRows([
+      { norad_cat_id: 25544, confirmed_at: null },
+      { norad_cat_id: 28485, confirmed_at: "2026-12-21T00:00:00Z" },
+    ]);
+    assert.deepEqual(
+      decayed.map((row) => row.norad_cat_id),
+      [28485],
+    );
   });
 });
 

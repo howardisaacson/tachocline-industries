@@ -24,6 +24,9 @@ Kp conflicts on ``time_tag``. Alerts conflict on
 The CelesTrak job is its own tick, every two hours. It logs one
 ``gp-<norad_cat_id>`` source per catalog number and conflicts on
 ``(epoch, norad_cat_id)``.
+The SATCAT job is its own daily tick. It logs one
+``satcat-<norad_cat_id>`` source per catalog number and conflicts on
+``norad_cat_id`` in ``satellite_status``.
 ``error`` is set when the file was not loaded. Rows that fail validation
 increment ``rows_rejected`` and leave ``error`` empty: the file was
 readable, and the count is the signal.
@@ -44,6 +47,7 @@ from typing import Protocol, Self
 from pydantic import ValidationError
 
 from ti_ingest.celestrak_gp import CATALOG_NUMBERS
+from ti_ingest.decay import is_confirmed_decay, status_write
 from ti_ingest.gfz_kp import PRODUCT_NAME as GFZ_PRODUCT
 from ti_ingest.gfz_kp import parse_gfz_text
 from ti_ingest.models import (
@@ -53,11 +57,13 @@ from ti_ingest.models import (
     Kp1mRow,
     Kp3hRow,
     MagRow,
+    SatcatRow,
     SolarRvRow,
     StoredRow,
     WindRow,
     XrayRow,
 )
+from ti_ingest.satcat import product_name as satcat_name
 from ti_ingest.solar_rv import KEEP_DAYS, SOLAR_PRODUCTS, parse_solar_csv
 from ti_ingest.spacetrack_gp import product_name as gp_hist_name
 from ti_ingest.swpc import FetchResult
@@ -210,6 +216,34 @@ DELETE FROM solar_rv
 WHERE time_tag < %s
 """.strip()
 
+SATCAT_UPSERT = """
+INSERT INTO satellite_status (
+    norad_cat_id, object_name, object_id, ops_status_code,
+    launch_date, decay_date, orbit_type, lifetime_days,
+    decay_scenario, decay_scenario_note, drag_status, drag_note,
+    source, confirmed_at, updated_at
+) VALUES (
+    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+)
+ON CONFLICT (norad_cat_id) DO UPDATE SET
+    object_name = EXCLUDED.object_name,
+    object_id = EXCLUDED.object_id,
+    ops_status_code = EXCLUDED.ops_status_code,
+    launch_date = EXCLUDED.launch_date,
+    decay_date = EXCLUDED.decay_date,
+    orbit_type = EXCLUDED.orbit_type,
+    lifetime_days = EXCLUDED.lifetime_days,
+    decay_scenario = EXCLUDED.decay_scenario,
+    decay_scenario_note = EXCLUDED.decay_scenario_note,
+    drag_status = EXCLUDED.drag_status,
+    drag_note = EXCLUDED.drag_note,
+    source = EXCLUDED.source,
+    confirmed_at = COALESCE(
+        satellite_status.confirmed_at, EXCLUDED.confirmed_at
+    ),
+    updated_at = EXCLUDED.updated_at
+""".strip()
+
 _UPSERTS: dict[str, tuple[type[StoredRow], str]] = {
     "rtsw_wind_1m": (WindRow, WIND_UPSERT),
     "rtsw_mag_1m": (MagRow, MAG_UPSERT),
@@ -225,6 +259,7 @@ _UPSERTS.update({f"gp-{catnr}": (GpRow, GP_UPSERT) for catnr in CATALOG_NUMBERS}
 _UPSERTS.update(
     {gp_hist_name(catnr): (GpRow, GP_HISTORY_UPSERT) for catnr in CATALOG_NUMBERS}
 )
+_SATCAT_PRODUCTS = frozenset(satcat_name(catnr) for catnr in CATALOG_NUMBERS)
 
 _ERROR_LIMIT = 500
 
@@ -237,6 +272,8 @@ class DBCursor(Protocol):
     def executemany(
         self, query: str, params_seq: Sequence[Sequence[object]]
     ) -> object: ...
+
+    def fetchall(self) -> Sequence[object]: ...
 
     def __enter__(self) -> Self: ...
 
@@ -312,6 +349,9 @@ def store_fetch(
     ``rows_upserted`` counts validated rows sent to the database, including
     a conflict that updated an existing minute. It is not "new keys only".
     """
+    if fetch.product in _SATCAT_PRODUCTS:
+        store_satcat(conn, fetch, started_at=started_at)
+        return
     if fetch.path is None:
         _record(
             conn,
@@ -404,6 +444,102 @@ def store_fetch(
         )
         return
     _log_line(params)
+
+
+def store_satcat(
+    conn: DBConnection, fetch: FetchResult, *, started_at: datetime
+) -> None:
+    """Upsert one SATCAT file into ``satellite_status`` and log the attempt.
+
+    A confirmed decay is logged at INFO after the upsert. The first
+    ``confirmed_at`` is kept on later days.
+    """
+    if fetch.path is None:
+        _record(
+            conn,
+            product=fetch.product,
+            started_at=started_at,
+            http_status=fetch.status_code,
+            received=0,
+            upserted=0,
+            rejected=0,
+            error=fetch.error,
+        )
+        return
+
+    try:
+        body = fetch.path.read_bytes()
+    except OSError as exc:
+        _record(
+            conn,
+            product=fetch.product,
+            started_at=started_at,
+            http_status=fetch.status_code,
+            received=0,
+            upserted=0,
+            rejected=0,
+            error=_clip(f"OSError: {exc}"),
+        )
+        return
+
+    parsed = parse_body(fetch.product, SatcatRow, body)
+    if parsed.parse_error is not None:
+        _record(
+            conn,
+            product=fetch.product,
+            started_at=started_at,
+            http_status=fetch.status_code,
+            received=parsed.received,
+            upserted=0,
+            rejected=parsed.rejected,
+            error=parsed.parse_error,
+        )
+        return
+
+    writes = [
+        status_write(row, now=started_at)
+        for row in parsed.rows
+        if isinstance(row, SatcatRow)
+    ]
+    params = _log_params(
+        product=fetch.product,
+        started_at=started_at,
+        http_status=fetch.status_code,
+        received=parsed.received,
+        upserted=len(writes),
+        rejected=parsed.rejected,
+        error=None,
+    )
+    try:
+        with conn.cursor() as cur:
+            if writes:
+                cur.executemany(SATCAT_UPSERT, [item.as_params() for item in writes])
+            cur.execute(INGEST_LOG_SQL, params)
+        conn.commit()
+    except Exception as exc:
+        conn.rollback()
+        logger.exception("SATCAT upsert failed for %s", fetch.product)
+        _record(
+            conn,
+            product=fetch.product,
+            started_at=started_at,
+            http_status=fetch.status_code,
+            received=parsed.received,
+            upserted=0,
+            rejected=parsed.rejected,
+            error=_clip(f"{type(exc).__name__}: {exc}"),
+        )
+        return
+    _log_line(params)
+    for row in parsed.rows:
+        if isinstance(row, SatcatRow) and is_confirmed_decay(row):
+            logger.info(
+                "SATCAT confirmed decay of %s (%s) on %s; "
+                "GP polls will skip this catalog number",
+                row.object_name,
+                row.norad_cat_id,
+                row.decay_date,
+            )
 
 
 def _record(
