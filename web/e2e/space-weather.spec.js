@@ -240,6 +240,7 @@ test("layout at 375, 768, and 1280 with no horizontal scroll at 320", async ({ p
   await expect(page.getByText("The Sun is quiet this hour.")).toBeVisible();
   await expect(page.getByText("about average for the last 7 days")).toBeVisible();
   await expect(page.getByRole("heading", { name: "The Sun at six wavelengths" })).toBeVisible();
+  await expect(page.getByText("replaced once a day at 5am Pacific time")).toBeVisible();
   const phoneSuvi = page.locator("#suvi img");
   await expect(phoneSuvi).toHaveCount(6);
   const widths = await phoneSuvi.evaluateAll((imgs) => imgs.map((img) => img.naturalWidth));

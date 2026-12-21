@@ -112,5 +112,6 @@ What becomes easier? What becomes harder? What new risks or follow-up work does 
 | [0040](0040-match-ingest-user-to-the-host.md) | Match the ingest user to the host inside one Compose file | Proposed |
 | [0041](0041-hourly-solar-summary-grok-locally.md) | Write the landing-page solar summary with Grok locally, and with fixed rules otherwise | Proposed |
 | [0042](0042-remove-csv-download-from-the-main-page.md) | Remove CSV download from the main page | Proposed |
+| [0043](0043-daily-suvi-stills-at-5am-pacific.md) | Refresh the six SUVI stills every day at 5am Pacific | Proposed |
 
 Tooling (optional): [adr-tools](https://github.com/npryce/adr-tools) is a small CLI that creates numbered ADR files. Copying the template by hand works just as well.

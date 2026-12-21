@@ -99,6 +99,8 @@ services:
       # not a process argument. See ingest/ti_ingest/spacetrack_gp.py.
       SPACETRACK_USER: ${SPACETRACK_USER:-}
       SPACETRACK_PASSWORD: ${SPACETRACK_PASSWORD:-}
+      # Current SUVI stills, overwritten daily (issue #137, ADR 0043).
+      SUVI_DATA_DIR: ${SUVI_DATA_DIR:-/data/suvi}
     # Landing zone from ADR 0004, not database storage. The directory is
     # git-ignored except for data/raw/.gitkeep. The poller writes
     # swpc_rtsw/<date>/, goes_xray/<date>/, swpc_kp/<date>/, and
@@ -109,6 +111,7 @@ services:
     # breaks the other OS.
     volumes:
       - ./data/raw:/data/raw
+      - suvi_current:/data/suvi
     depends_on:
       db:
         condition: service_healthy
@@ -184,6 +187,9 @@ services:
     ports:
       # WEB_PORT is optional. A .env written before the page still publishes 8080.
       - "127.0.0.1:${WEB_PORT:-8080}:80"
+    volumes:
+      # nginx serves the current SUVI set. Ingest writes the same volume.
+      - suvi_current:/usr/share/nginx/html/suvi
     depends_on:
       - api
     restart: unless-stopped
@@ -191,3 +197,4 @@ services:
 volumes:
   pgdata:
   grafana_data:
+  suvi_current:
