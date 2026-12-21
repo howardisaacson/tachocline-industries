@@ -473,6 +473,33 @@ td {
   max-width: 48rem;
 }
 
+.suvi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem 0.75rem;
+  margin-top: 1rem;
+}
+
+.suvi-grid figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.suvi-grid img {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #000;
+}
+
+.suvi-grid figcaption {
+  margin-top: 0.35rem;
+  min-height: 44px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .perigee-frame {
   width: 100%;
   min-width: 0;
@@ -685,6 +712,10 @@ td {
 }
 
 @media (min-width: 1024px) {
+  .suvi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .sat-links {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }

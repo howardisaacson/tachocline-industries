@@ -13,6 +13,7 @@ import {
 import { RadialPlot } from "./RadialPlot.jsx";
 import { SiteChrome } from "./SiteChrome.jsx";
 import { SolarRvChart } from "./SolarRvChart.jsx";
+import { SuviGallery } from "./SuviGallery.jsx";
 import { SOLAR_INSTRUMENTS, SOLAR_RV_WINDOW_MS, seriesFromRows } from "./solarRv.js";
 
 const ABOUT_SLUG = "space-weather";
@@ -160,6 +161,8 @@ export function App() {
             ))}
           </div>
         </section>
+
+        <SuviGallery />
 
         <SolarRvSection state={state} />
 
