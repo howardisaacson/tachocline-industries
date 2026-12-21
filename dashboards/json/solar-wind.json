@@ -1,7 +1,7 @@
 {
   "uid": "solar-wind",
   "title": "Solar wind",
-  "description": "Internal mission control for NOAA SWPC real-time solar wind (ADR 0007), GOES X-ray flux (issue #31), and Kp plus alerts (issue #32). Speed, density, and Bz use rows where active is true. The panel under Bz draws that same Bz with estimated Kp on a second axis. X-ray flux is the 0.1-0.8 nm channel on a log axis, with flare-class bands. Pipeline health reads ingest_log, not the measurement tables. Narrow window: each panel is one full-width row, so a phone-width browser stacks them. Grafana still draws its own menu and time picker, and these charts do not switch to a larger mobile axis. Below 640 px the page is tall, and that menu can crowd a 320 px window. This is the internal view; the public page is a later React app.",
+  "description": "Internal mission control for NOAA SWPC real-time solar wind (ADR 0007), GOES X-ray flux (issue #31), and Kp plus alerts (issue #32). Speed, density, and Bz use rows where active is true. The panel under Bz draws that same Bz with estimated Kp on a second axis. X-ray flux is the 0.1-0.8 nm channel on a log axis, with flare-class bands. Pipeline health reads ingest_log, not the measurement tables. A second stat counts JSON parse failures in the last 24 hours, so a later successful poll does not hide a bad landing (issue #120). Narrow window: each panel is one full-width row, so a phone-width browser stacks them. Grafana still draws its own menu and time picker, and these charts do not switch to a larger mobile axis. Below 640 px the page is tall, and that menu can crowd a 320 px window. This is the internal view; the public page is a later React app.",
   "tags": ["solar-wind", "pipeline"],
   "timezone": "utc",
   "editable": true,
@@ -613,6 +613,68 @@
       ]
     },
     {
+      "id": 9,
+      "type": "stat",
+      "title": "JSON parse failures, 24 h",
+      "description": "Counts ingest_log rows from the last 24 hours whose error is a JSON decode failure or a body that is not a JSON array. A later successful poll does not remove those rows, so this number stays above zero after the feed recovers. HTTP errors and validation rejects are not included. Issue #120.",
+      "datasource": {
+        "type": "postgres",
+        "uid": "tachocline-pg"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 54
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "noValue": "0",
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": ["lastNotNull"],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "postgres",
+            "uid": "tachocline-pg"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*)::int AS \"parse failures\"\nFROM ingest_log\nWHERE finished_at >= now() - interval '24 hours'\n  AND (\n    error LIKE 'JSONDecodeError:%'\n    OR error LIKE 'UnicodeDecodeError:%'\n    OR error = 'SWPC body is not a JSON array'\n  )"
+        }
+      ]
+    },
+    {
       "id": 5,
       "type": "text",
       "title": "Narrow window",
@@ -625,11 +687,11 @@
         "h": 4,
         "w": 24,
         "x": 0,
-        "y": 54
+        "y": 60
       },
       "options": {
         "mode": "markdown",
-        "content": "Each chart is one full-width row, so a narrow window stacks speed, density, Bz, the Bz and Kp panel, alerts, X-ray flux, and the health stat instead of squeezing them side by side. Grafana keeps its own menu and time picker. These charts do not grow a simplified mobile axis. Below 640 px the page is tall, and the menu can crowd a 320 px window. This view was laid out on the 24-column grid; it is not a mobile-first page. About this page: [docs/about/solar-wind.md](https://github.com/howardisaacson/tachocline-industries/blob/main/docs/about/solar-wind.md). X-ray panel: [docs/about/goes-xray.md](https://github.com/howardisaacson/tachocline-industries/blob/main/docs/about/goes-xray.md). Kp and alerts: [docs/about/kp-alerts.md](https://github.com/howardisaacson/tachocline-industries/blob/main/docs/about/kp-alerts.md)."
+        "content": "Each chart is one full-width row, so a narrow window stacks speed, density, Bz, the Bz and Kp panel, alerts, X-ray flux, the health stat, and the 24-hour JSON parse-failure count instead of squeezing them side by side. Grafana keeps its own menu and time picker. These charts do not grow a simplified mobile axis. Below 640 px the page is tall, and the menu can crowd a 320 px window. This view was laid out on the 24-column grid; it is not a mobile-first page. About this page: [docs/about/solar-wind.md](https://github.com/howardisaacson/tachocline-industries/blob/main/docs/about/solar-wind.md). X-ray panel: [docs/about/goes-xray.md](https://github.com/howardisaacson/tachocline-industries/blob/main/docs/about/goes-xray.md). Kp and alerts: [docs/about/kp-alerts.md](https://github.com/howardisaacson/tachocline-industries/blob/main/docs/about/kp-alerts.md)."
       }
     }
   ]

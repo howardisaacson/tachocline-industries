@@ -12,7 +12,7 @@ Gives the future website, and any agent, a way to read stored rows without a dat
 ## 2. What you're seeing
 `/docs` lists the GET routes and lets you run them from the browser.
 
-- **`GET /api/v1/health`:** `status` and `database`. Both are `ok` after `SELECT 1` succeeds. If the database is down, the response is HTTP 503 and `detail` is `database unavailable`.
+- **`GET /api/v1/health`:** `status` and `database`. Both are `ok` after `SELECT 1` succeeds. `parse_failures_24h` is how many JSON landings failed to parse in the last 24 hours ([ADR 0044](../decisions/0044-retry-invalid-swpc-json-once.md)). A later good poll does not reset it. If the database is down, the response is HTTP 503 and `detail` is `database unavailable`.
 - **`GET /api/v1/solar-wind`:** plasma minutes from `solar_wind`, newest first. Query parameters are `from`, `to`, and `limit`. `from` is inclusive and `to` is exclusive. With neither time, the window is the last 6 hours. `limit` defaults to 500 and stops at 2000. A range longer than 7 days is HTTP 422, and the database is not queried. Times need a zone, such as `2026-10-26T00:00:00Z`. The body says `processing_level: real-time`.
 - **`GET /api/v1/sources`:** one row per spacecraft id in `solar_wind.source`, with a count and the latest `time_tag`. That column is the spacecraft, not the ingest feed name. Feed names such as `gp-25544` are on the log route. `limit` stops at 100.
 - **`GET /api/v1/ingest-log`:** newest poller attempts. `limit` defaults to 50 and stops at 200. `error` empty means that file was loaded. A validation reject can still leave `error` empty; `rows_rejected` is the count.

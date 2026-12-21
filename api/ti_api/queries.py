@@ -32,6 +32,19 @@ LIMIT %s
 
 HEALTH_SQL = "SELECT 1 AS ok"
 
+# JSON decode failures stay visible after the next poll succeeds (issue #120).
+# A validation reject leaves error null and is not counted here.
+PARSE_FAILURES_24H_SQL = """
+SELECT count(*)::int AS parse_failures_24h
+FROM ingest_log
+WHERE finished_at >= now() - interval '24 hours'
+  AND (
+    error LIKE 'JSONDecodeError:%'
+    OR error LIKE 'UnicodeDecodeError:%'
+    OR error = 'SWPC body is not a JSON array'
+  )
+""".strip()
+
 MAG_SQL = """
 SELECT time_tag, source, active,
        bt, bx_gse, by_gse, bz_gse, bx_gsm, by_gsm, bz_gsm

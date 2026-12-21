@@ -24,6 +24,7 @@ from ti_api.queries import (
     KP_3H_SQL,
     KP_DAY_SUMMARY_SQL,
     MAG_SQL,
+    PARSE_FAILURES_24H_SQL,
     PERIGEE_SQL,
     SOLAR_RV_SQL,
     SOLAR_WIND_SQL,
@@ -136,9 +137,25 @@ def sql_placeholders(sql: str) -> int:
 def test_health_selects_one(client: TestClient) -> None:
     response = client.get("/api/v1/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "database": "ok"}
+    assert response.json() == {
+        "status": "ok",
+        "database": "ok",
+        "parse_failures_24h": 0,
+    }
     assert client.conn.calls[0][0] == HEALTH_SQL  # type: ignore[attr-defined]
+    assert client.conn.calls[1][0] == PARSE_FAILURES_24H_SQL  # type: ignore[attr-defined]
     assert client.conn.closed is True  # type: ignore[attr-defined]
+
+
+def test_health_reports_recent_json_parse_failures(client: TestClient) -> None:
+    """A later good poll must not hide the bad landing (issue #120)."""
+    client.conn.by_sql = {  # type: ignore[attr-defined]
+        "parse_failures_24h": [{"parse_failures_24h": 2}],
+    }
+    response = client.get("/api/v1/health")
+    assert response.status_code == 200
+    assert response.json()["parse_failures_24h"] == 2
+    assert response.json()["status"] == "ok"
 
 
 def test_health_is_503_when_the_query_fails(client: TestClient) -> None:
@@ -484,7 +501,9 @@ def test_openapi_lists_the_read_routes(client: TestClient) -> None:
     # Unversioned aliases work but stay out of the public schema (ADR 0028).
     alias = client.get("/api/health")
     assert alias.status_code == 200
-    assert alias.json() == {"status": "ok", "database": "ok"}
+    assert alias.json()["status"] == "ok"
+    assert alias.json()["database"] == "ok"
+    assert alias.json()["parse_failures_24h"] == 0
     assert "/api/health" not in paths
 
 
