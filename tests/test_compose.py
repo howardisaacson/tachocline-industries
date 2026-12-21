@@ -20,7 +20,7 @@ def test_issue_24_services_are_present() -> None:
     ):
         assert service in COMPOSE
     assert "timescale/timescaledb:2.31.0-pg17-oss" in COMPOSE
-    assert "grafana/grafana:13.2.4" in COMPOSE
+    assert "grafana/grafana:13.2.5" in COMPOSE
 
 
 def test_database_data_is_a_named_volume() -> None:

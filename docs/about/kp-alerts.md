@@ -1,6 +1,6 @@
 # About this page: Kp and SWPC alerts
 
-> **Last reviewed:** 2026-10-25 · **Owner:** Howard Isaacson
+> **Last reviewed:** 2026-12-21 · **Owner:** Howard Isaacson
 >
 > Written from [the About template](../about-this-page-template.md) ([ADR 0009](../decisions/0009-about-this-page-for-every-section.md)).
 
@@ -48,7 +48,7 @@ SWPC publishes the three JSON files. The poller saves each body unchanged, valid
 |---|---|---|---|
 | Ingestion | Python, httpx, pydantic, APScheduler 3.x | A third interval job in the same process: fetch, land raw JSON, validate, upsert. | [ADR 0004](../decisions/0004-python-scheduled-pollers-with-raw-landing-zone.md) |
 | Storage | PostgreSQL + TimescaleDB | Hypertables for 1-minute Kp, 3-hour Kp, and alerts. The unique key includes the time column. | [ADR 0005](../decisions/0005-postgresql-timescaledb-for-time-series-storage.md) |
-| Visualisation | Grafana 13.2.4 | One full-width dual-axis panel under Bz, then a full-width alerts table. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
+| Visualisation | Grafana 13.2.5 | One full-width dual-axis panel under Bz, then a full-width alerts table. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
 | Runtime | Docker Compose | The existing `ingest` container. No new service. | [ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md), [ADR 0008](../decisions/0008-modular-monolith-before-microservices.md), [ADR 0014](../decisions/0014-when-to-use-more-than-one-docker-container.md) |
 
 Key code: [`ingest/ti_ingest/kp_alerts.py`](../../ingest/ti_ingest/kp_alerts.py), [`ingest/ti_ingest/models.py`](../../ingest/ti_ingest/models.py) (`Kp1mRow`, `Kp3hRow`, `AlertRow`), [`ingest/ti_ingest/load.py`](../../ingest/ti_ingest/load.py), [`ingest/ti_ingest/__main__.py`](../../ingest/ti_ingest/__main__.py), [`db/migrations/0003_kp_alerts.sql`](../../db/migrations/0003_kp_alerts.sql), [`dashboards/json/solar-wind.json`](../../dashboards/json/solar-wind.json).

@@ -47,7 +47,7 @@ The orbit poller and the Kp poller fill the two tables. This dashboard does not 
 ## 5. Tech used and why
 | Layer | Technology | Why (one line) | Decision |
 |---|---|---|---|
-| Visualisation | Grafana 13.2.4 | Three full-width panels and a time-region annotation. `schemaVersion` stays 39. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
+| Visualisation | Grafana 13.2.5 | Three full-width panels and a time-region annotation. `schemaVersion` stays 39. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
 | Storage | PostgreSQL + TimescaleDB | The charts read `satellite_gp` and `planetary_kp_3h`. The rate is not a new table. | [ADR 0005](../decisions/0005-postgresql-timescaledb-for-time-series-storage.md) |
 | Runtime | Docker Compose | The existing Grafana container. The JSON is a new file in the directory it already mounts. | [ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md) |
 
