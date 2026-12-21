@@ -14,7 +14,7 @@ The policy is about how often a program may download, not a copyright license. T
 >
 > Most importantly, we send HTTP error responses when users are exceeding limits or using incorrect (long-outdated) URLs (e.g., HTTP 301, 403, 404, 50x). M2M (machine-to-machine) software should immediately stop querying when it receives any non-HTTP 200 responses and report the results to a human for investigation.
 
-Plain language: fetch one catalog number when the two-hour job runs, not a whole group file, and stop the run on a 4xx. The public perigee chart may show altitudes computed from those files if the page credits CelesTrak. The policy does not say Tachocline may redistribute data that came from Space-Track.
+Plain language: fetch one catalog number when the two-hour job runs, not a whole group file, and stop the run on a 4xx. The public perigee chart may show altitudes computed from those files if the page credits CelesTrak. SATCAT records from the same site may be shown as catalog status, including a decay date, with the same credit. The policy does not say Tachocline may redistribute data that came from Space-Track.
 
 A 2005 Air Force Space Command letter, quoted on [CelesTrak's system notices](https://celestrak.org/NORAD/elements/notice.php) as Update #14 (2005 March 25), approved CelesTrak itself to redistribute TLEs for one year and asked for annual revalidation. That letter is not an approval for this site. This check did not find a current written grant for Tachocline Industries.
 

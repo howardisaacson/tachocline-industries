@@ -1,6 +1,6 @@
 # About this page: Read-only API
 
-> **Last reviewed:** 2026-11-05 · **Owner:** Howard Isaacson
+> **Last reviewed:** 2026-12-21 · **Owner:** Howard Isaacson
 >
 > Written from [the About template](../about-this-page-template.md) ([ADR 0009](../decisions/0009-about-this-page-for-every-section.md)).
 
@@ -26,13 +26,14 @@ Gives the future website, and any agent, a way to read stored rows without a dat
 - **`GET /api/v1/satellite-decay`:** `km_per_day` of two-body perigee. Negative means falling. The query reads 14 days before `from` so the first epoch in the window can see the previous one. A single epoch is omitted. The window may be 400 days and `limit` stops at 5000. Optional `norad_cat_id` keeps one satellite.
 - **`GET /api/v1/alerts`:** SWPC alert text from `swpc_alert`. The window filters `issue_datetime`. `limit` defaults to 50 and stops at 200, because messages are long.
 - **`GET /api/v1/satellite-perigee`:** `perigee_altitude_km` and `apogee_altitude_km` from `satellite_gp`, only where `provider` is `celestrak`. Optional `norad_cat_id` keeps one satellite, such as `25544`. The page field `altitude` says these are two-body kilometers. A rate is not included. `GET /api/v1/satellite-decay` uses the same filter, so a public rate is not computed from a Space-Track neighbor.
+- **`GET /api/v1/satellite-status`:** CelesTrak SATCAT status from `satellite_status`. This is not the km/day rate. `confirmed_at` is set only when `DECAY_DATE` and status `D` are both present. Optional `norad_cat_id`. `limit` defaults to 20 and stops at 100.
 
 ## 3. Data source & cadence
 | Item | Value |
 |---|---|
 | Provider | Rows already stored by the pollers. This service does not fetch NOAA or CelesTrak. |
 | Satellite(s) / instrument(s) | Whatever `solar_wind.source` contains, usually the active L1 spacecraft. |
-| Endpoint | `GET /api/v1/health`, `GET /api/v1/solar-wind`, `GET /api/v1/mag`, `GET /api/v1/goes-xray`, `GET /api/v1/kp-1m`, `GET /api/v1/kp-3h`, `GET /api/v1/kp-gfz`, `GET /api/v1/kp-interpretation`, `GET /api/v1/solar-rv`, `GET /api/v1/alerts`, `GET /api/v1/satellite-perigee`, `GET /api/v1/satellite-decay`, `GET /api/v1/sources`, `GET /api/v1/ingest-log` |
+| Endpoint | `GET /api/v1/health`, `GET /api/v1/solar-wind`, `GET /api/v1/mag`, `GET /api/v1/goes-xray`, `GET /api/v1/kp-1m`, `GET /api/v1/kp-3h`, `GET /api/v1/kp-gfz`, `GET /api/v1/kp-interpretation`, `GET /api/v1/solar-rv`, `GET /api/v1/alerts`, `GET /api/v1/satellite-perigee`, `GET /api/v1/satellite-decay`, `GET /api/v1/satellite-status`, `GET /api/v1/sources`, `GET /api/v1/ingest-log` |
 | Format / access | JSON over HTTP, no auth on the laptop. Bound to `127.0.0.1`. The database login is `TI_READONLY_USER`, which has `SELECT` only. |
 | Upstream update cadence | The solar-wind files are 1-minute records. The API does not change that. |
 | Our polling cadence | None. The API answers when asked. Ingest still polls on `SWPC_POLL_MINUTES`. |
@@ -59,7 +60,7 @@ Key code: [`api/ti_api/main.py`](../../api/ti_api/main.py), [`api/ti_api/queries
 
 ## 6. Known limitations
 - The public contract is `/api/v1/…`. Unversioned `/api/…` paths still answer the same handlers but are hidden from `/docs` and are only a cutover alias ([ADR 0028](../decisions/0028-version-read-api-under-api-v1.md)).
-- The routes above are the whole API. The perigee route does not return the change in kilometers per day. A caller computes that from two epochs. Mean elements other than the two altitudes stay in `satellite_gp` and are not on this route.
+- The routes above are the whole API. The perigee route does not return the change in kilometers per day. A caller computes that from two epochs. Mean elements other than the two altitudes stay in `satellite_gp` and are not on this route. `GET /api/v1/satellite-status` is catalog status, not that rate.
 - No authentication and no CORS headers. The port is published on `127.0.0.1` only. The public page is same-origin: nginx in the `web` container proxies `/api` to this service. A page opened from a different origin still cannot call it.
 - `GET /api/v1/solar-wind` can still miss minutes inside the window when `limit` is smaller than the number of rows. The response does not say whether more rows exist.
 - A naive timestamp is rejected. The default window is the 6 hours before the API clock, in UTC.

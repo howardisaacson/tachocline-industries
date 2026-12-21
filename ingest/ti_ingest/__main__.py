@@ -42,7 +42,7 @@ from ti_ingest.kp_alerts import startup_line as kp_startup_line
 from ti_ingest.load import DBConnection, store_fetch
 from ti_ingest.migrate import DatabaseSettings
 from ti_ingest.satcat import POLL_MINUTES as SATCAT_POLL_MINUTES
-from ti_ingest.satcat import poll_satcat
+from ti_ingest.satcat import confirmed_decays, poll_satcat
 from ti_ingest.satcat import startup_line as satcat_startup_line
 from ti_ingest.solar_rv import POLL_MINUTES as SOLAR_RV_POLL_MINUTES
 from ti_ingest.solar_rv import fetch_solar_rv
@@ -413,14 +413,33 @@ def execute_celestrak_job(
     connect_fn: Callable[[DatabaseSettings], DBConnection] = connect,
     now: datetime | None = None,
 ) -> None:
-    """One GP run. Land the raw files first, then open Postgres.
+    """One GP run. Skip confirmed decays, land raw files, then upsert.
 
-    A database outage keeps the raw files and returns. It does not raise,
-    so the scheduler waits two hours. This job does not fetch SWPC files.
+    Confirmed ids are read from ``satellite_status`` when Postgres is up.
+    If that read fails, every catalog number is still requested so a
+    database outage does not hide a live object. A later outage keeps
+    the raw files and returns. This job does not fetch SWPC files.
     """
     started = now if now is not None else datetime.now(UTC)
+    skip: dict[int, object] = {}
+    try:
+        lookup = connect_fn(database)
+    except Exception:
+        logger.exception(
+            "Postgres is unavailable; CelesTrak GP poll will request every catalog number"
+        )
+    else:
+        try:
+            skip = confirmed_decays(lookup)
+        except Exception:
+            logger.exception(
+                "Could not read satellite_status; "
+                "CelesTrak GP poll will request every catalog number"
+            )
+        finally:
+            lookup.close()
     with make_client(settings.user_agent, transport=transport) as client:
-        fetches = poll_celestrak_gp(client, settings.raw_dir, now=started)
+        fetches = poll_celestrak_gp(client, settings.raw_dir, now=started, skip=skip)
     try:
         conn = connect_fn(database)
     except Exception:
@@ -518,21 +537,44 @@ def make_solar_rv_job(
 
 def execute_satcat_job(
     settings: SwpcSettings,
+    database: DatabaseSettings,
     *,
     transport: httpx.BaseTransport | None = None,
+    connect_fn: Callable[[DatabaseSettings], DBConnection] = connect,
     now: datetime | None = None,
 ) -> None:
-    """One SATCAT run. Land the JSON and the manifest. Do not open Postgres."""
+    """One SATCAT run. Land the JSON and the manifest, then upsert status.
+
+    A database outage keeps the raw files and returns. Confirmation is
+    the upsert, not the download.
+    """
     started = now if now is not None else datetime.now(UTC)
     with make_client(settings.user_agent, transport=transport) as client:
-        poll_satcat(client, settings.raw_dir, now=started)
+        fetches = poll_satcat(client, settings.raw_dir, now=started)
+    try:
+        conn = connect_fn(database)
+    except Exception:
+        logger.exception(
+            "Postgres is unavailable; raw SATCAT files were kept and not upserted"
+        )
+        return
+    try:
+        for fetch in fetches:
+            try:
+                store_fetch(conn, fetch, started_at=started)
+            except Exception:
+                logger.exception("SATCAT store failed for %s", fetch.product)
+    finally:
+        conn.close()
 
 
-def make_satcat_job(settings: SwpcSettings) -> Callable[[], None]:
+def make_satcat_job(
+    settings: SwpcSettings, database: DatabaseSettings
+) -> Callable[[], None]:
     """One SATCAT run. The HTTP client closes before the next day."""
 
     def job() -> None:
-        execute_satcat_job(settings)
+        execute_satcat_job(settings, database)
 
     return job
 
@@ -616,7 +658,7 @@ def main() -> None:
         make_kp_job(settings, database),
         make_celestrak_job(settings, database),
         make_gfz_job(settings, database),
-        make_satcat_job(settings),
+        make_satcat_job(settings, database),
         make_solar_rv_job(settings, database),
         make_spacetrack_job(settings, database, space) if space.enabled else None,
     )

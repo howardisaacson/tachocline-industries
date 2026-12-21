@@ -74,6 +74,34 @@ test.beforeEach(async ({ page }) => {
       });
       return;
     }
+    if (url.includes("/api/v1/satellite-status")) {
+      await route.fulfill({
+        json: {
+          processing_level: "satcat-status",
+          limit: 20,
+          rows: [
+            {
+              norad_cat_id: 28485,
+              object_name: "SWIFT",
+              object_id: "2004-047A",
+              ops_status_code: "D",
+              launch_date: "2004-11-20",
+              decay_date: "2026-11-04",
+              orbit_type: "IMP",
+              lifetime_days: 8019,
+              decay_scenario: "uncontrolled_reentry",
+              decay_scenario_note: "Uncontrolled atmospheric re-entry after operations ended.",
+              drag_status: "unavailable",
+              drag_note: "Unavailable. No density model is in this stack.",
+              source: "celestrak-satcat",
+              confirmed_at: "2026-12-21T00:00:00Z",
+              updated_at: "2026-12-21T00:00:00Z",
+            },
+          ],
+        },
+      });
+      return;
+    }
     if (url.includes("/api/v1/satellite-perigee")) {
       const sats = [
         [25544, "ISS (ZARYA)", 414],
@@ -313,6 +341,10 @@ test("satellite tracking page at 320, 375, and 1280", async ({ page }) => {
     const titleBox = await title.boundingBox();
     expect(titleBox.y).toBeGreaterThan(headerBox.y + headerBox.height - 1);
     await expect(page.getByRole("img", { name: /Perigee altitude/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Decayed objects" })).toBeVisible();
+    await expect(page.getByText("SATCAT decay date 2026-11-04")).toBeVisible();
+    await expect(page.getByText("Lifetime 8019 days")).toBeVisible();
+    await expect(page.getByText(/Swift re-entered on 4 November 2026/)).toBeVisible();
     await expect(page.getByRole("link", { name: "Tracking ISS (ZARYA)" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Homepage SWIFT" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Tracking ISS (ZARYA)" })).toHaveAttribute(

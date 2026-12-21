@@ -50,6 +50,14 @@ export const TRACKED_SATELLITES = [
 
 const PAD = { left: 52, right: 16, top: 16, bottom: 32 };
 
+export function statusRequestPath() {
+  return "/api/v1/satellite-status";
+}
+
+export function decayedRows(rows) {
+  return (rows ?? []).filter((row) => row.confirmed_at);
+}
+
 export function perigeeRequestPath(nowMs) {
   const end = new Date(nowMs).toISOString();
   const start = new Date(nowMs - PERIGEE_WINDOW_MS).toISOString();

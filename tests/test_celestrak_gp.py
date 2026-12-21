@@ -84,12 +84,13 @@ def gp_row(**extra: object) -> dict[str, object]:
 class FakeDB:
     """Commit copies the buffer. Rollback drops it."""
 
-    def __init__(self) -> None:
+    def __init__(self, decayed: dict[int, object] | None = None) -> None:
         self.rows: dict[tuple[object, ...], tuple[object, ...]] = {}
         self.logs: list[tuple[object, ...]] = []
         self.statements: list[str] = []
         self._rows: dict[tuple[object, ...], tuple[object, ...]] = {}
         self._logs: list[tuple[object, ...]] = []
+        self.decayed = decayed or {}
         self.closed = False
 
     def cursor(self) -> FakeCursor:
@@ -112,6 +113,7 @@ class FakeDB:
 class FakeCursor:
     def __init__(self, db: FakeDB) -> None:
         self.db = db
+        self._fetched: list[tuple[object, ...]] = []
 
     def __enter__(self) -> Self:
         return self
@@ -121,6 +123,9 @@ class FakeCursor:
 
     def execute(self, query: str, params: tuple[object, ...] = ()) -> None:
         self.db.statements.append(query)
+        if "FROM satellite_status" in query:
+            self._fetched = [(catnr, decay) for catnr, decay in self.db.decayed.items()]
+            return
         if "INSERT INTO ingest_log" in query:
             self.db._logs.append(params)
             return
@@ -130,6 +135,9 @@ class FakeCursor:
             self.db._rows[(params[0], params[1])] = params
             return
         raise AssertionError(query)
+
+    def fetchall(self) -> list[tuple[object, ...]]:
+        return self._fetched
 
     def executemany(self, query: str, params_seq: list[tuple[object, ...]]) -> None:
         for params in params_seq:
@@ -182,6 +190,7 @@ def test_startup_line_names_the_two_hour_cadence_and_the_catalog() -> None:
         assert str(catnr) in message
     assert "/data/raw/celestrak_gp" in message
     assert "(epoch, norad_cat_id)" in message
+    assert "SATCAT confirms decay" in message
 
 
 def test_poll_saves_each_body_unchanged(
@@ -368,6 +377,52 @@ def test_postgres_outage_still_lands_the_raw_files(
     assert len(list(tmp_path.rglob("*.json"))) == 5
     assert "Postgres is unavailable" in caplog.text
     assert "not-used" not in caplog.text
+
+
+def test_confirmed_decay_skips_the_gp_get(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(200, content=b"[]")
+
+    db = FakeDB(decayed={28485: WHEN.date()})
+    caplog.set_level(logging.INFO)
+    execute_celestrak_job(
+        _settings(tmp_path),
+        _database(),
+        transport=httpx.MockTransport(handler),
+        connect_fn=lambda _database: db,
+        now=WHEN,
+    )
+    assert all("CATNR=28485" not in url for url in seen)
+    assert len(seen) == 4
+    assert "Skipping gp-28485: SATCAT confirmed decay" in caplog.text
+    assert "HTTP 404" not in caplog.text
+
+
+def test_lone_404_still_requests_the_catalog_number(tmp_path: Path) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        if "CATNR=28485" in str(request.url):
+            return httpx.Response(404, content=b"missing")
+        return httpx.Response(200, content=b"[]")
+
+    db = FakeDB()
+    execute_celestrak_job(
+        _settings(tmp_path),
+        _database(),
+        transport=httpx.MockTransport(handler),
+        connect_fn=lambda _database: db,
+        now=WHEN,
+    )
+    assert any("CATNR=28485" in url for url in seen)
+    assert db.logs[-1][0] == "gp-28485"
+    assert db.logs[-1][3] == 404
 
 
 def test_scheduler_registers_a_two_hour_job() -> None:

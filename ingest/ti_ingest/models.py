@@ -1,4 +1,4 @@
-"""Pydantic models for SWPC solar-wind, GOES X-ray, Kp, alert, and GP rows.
+"""Pydantic models for SWPC solar-wind, GOES X-ray, Kp, alert, GP, and SATCAT rows.
 
 A pydantic model is a class that declares the fields of one record.
 ``model_validate`` checks a dictionary from the JSON file. It returns
@@ -24,12 +24,15 @@ in ``db/migrations/0003_kp_alerts.sql``. A CelesTrak GP ``EPOCH`` is the
 same kind of naive UTC clock. Those columns, plus the derived altitudes,
 are in ``db/migrations/0004_satellite_gp.sql``. A solar RV
 row is built by ``ti_ingest.solar_rv`` after unit conversion. Those
-columns are in ``db/migrations/0007_solar_rv.sql``.
+columns are in ``db/migrations/0007_solar_rv.sql``. A SATCAT row is
+one catalog record. Those columns are in
+``db/migrations/0008_satellite_status.sql``. Empty SATCAT dates are
+``""`` in the JSON and become ``None``.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -369,6 +372,66 @@ class GpRow(StoredRow):
             self.mean_motion_dot,
             perigee_km,
             apogee_km,
+        )
+
+
+class SatcatRow(StoredRow):
+    """One CelesTrak SATCAT record (issue #118).
+
+    JSON keys are the SATCAT names. An empty ``DECAY_DATE`` means the
+    object is still listed without a decay date. ``as_params`` is only
+    the catalog fields; confirmation and notes are added by the loader.
+    """
+
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    norad_cat_id: Annotated[
+        int, Field(strict=True, gt=0, validation_alias="NORAD_CAT_ID")
+    ]
+    object_name: Annotated[str, Field(strict=True, validation_alias="OBJECT_NAME")]
+    object_id: Annotated[str, Field(strict=True, validation_alias="OBJECT_ID")]
+    ops_status_code: str | None = Field(
+        default=None, validation_alias="OPS_STATUS_CODE"
+    )
+    launch_date: date | None = Field(default=None, validation_alias="LAUNCH_DATE")
+    decay_date: date | None = Field(default=None, validation_alias="DECAY_DATE")
+    orbit_type: str | None = Field(default=None, validation_alias="ORBIT_TYPE")
+
+    @field_validator("object_name", "object_id")
+    @classmethod
+    def text_not_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("text is blank")
+        return stripped
+
+    @field_validator("ops_status_code", "orbit_type", mode="before")
+    @classmethod
+    def blank_code_is_none(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str) and value.strip() == "":
+            return None
+        return value
+
+    @field_validator("launch_date", "decay_date", mode="before")
+    @classmethod
+    def blank_date_is_none(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str) and value.strip() == "":
+            return None
+        return value
+
+    def as_params(self) -> tuple[object, ...]:
+        return (
+            self.norad_cat_id,
+            self.object_name,
+            self.object_id,
+            self.ops_status_code,
+            self.launch_date,
+            self.decay_date,
+            self.orbit_type,
         )
 
 

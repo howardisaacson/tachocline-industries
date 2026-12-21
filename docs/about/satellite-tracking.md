@@ -1,6 +1,6 @@
 # About this page: Satellite Tracking
 
-> **Last reviewed:** 2026-11-01 · **Owner:** Howard Isaacson
+> **Last reviewed:** 2026-12-21 · **Owner:** Howard Isaacson
 >
 > Written from [the About template](../about-this-page-template.md) ([ADR 0009](../decisions/0009-about-this-page-for-every-section.md)).
 
@@ -10,7 +10,7 @@ The page is `/satellites`. The header link **Satellite Tracking** opens it. This
 Shows whether the five satellites we already poll are losing altitude. The page is for a visitor who wants the recent perigee, and for an interviewer asking why drag matters. The numbers are two-body perigee from real-time mean elements. They are not an SGP4 position and not a re-entry forecast.
 
 ## 2. What you're seeing
-The header says why the chart exists: air drag lowers perigee, and a geomagnetic storm can speed that up. A jump up on the station is what a reboost looks like. A steady drop on Hubble or Swift is what drag looks like.
+The header says why the chart exists: air drag lowers perigee, and a geomagnetic storm can speed that up. A jump up on the station is what a reboost looks like. A steady drop on Hubble is what drag looks like. Swift re-entered on 4 November 2026. The last 7 days usually have no new Swift points. A **Decayed objects** note appears when `GET /api/v1/satellite-status` returns a confirmed row, with lifetime, scenario, and drag status.
 
 - **Perigee altitude:** kilometers, last 7 days, UTC. Five series: ISS (25544), Landsat 8 (39084), Landsat 9 (49260), HST (20580), Swift (28485). Landsat 9 is dashed because the two Landsats sit at nearly the same height. Dots are on because the poll is every two hours. The legend gives the latest stored perigee. Empty means the API returned no row in the window.
 - **Links under the plot:** each satellite has a tracking page (N2YO, a sky-track site, not our data) and a NASA homepage. The altitude itself comes from CelesTrak.
@@ -20,7 +20,7 @@ The header says why the chart exists: air drag lowers perigee, and a geomagnetic
 |---|---|
 | Provider | [CelesTrak](https://celestrak.org/) GP. The page reads our API, not CelesTrak. |
 | Satellite(s) / instrument(s) | NORAD 25544, 39084, 49260, 20580, 28485 |
-| Endpoint | `GET /api/v1/satellite-perigee` with `from`, `to`, and `limit=2000` |
+| Endpoint | `GET /api/v1/satellite-perigee` with `from`, `to`, and `limit=2000`. Status notes use `GET /api/v1/satellite-status`. |
 | Format / access | JSON, same origin, no auth |
 | Upstream update cadence | CelesTrak checks GP data about every 2 hours |
 | Our polling cadence | Every 120 minutes |
@@ -34,9 +34,11 @@ flowchart LR
     CT["CelesTrak GP<br/>one catalog number"] --> POLL["Python poller<br/>every 120 min"]
     POLL --> DB[("satellite_gp")]
     DB --> API["GET /api/v1/satellite-perigee"]
+    SATCAT[("satellite_status")] --> STATUS["GET /api/v1/satellite-status"]
     API --> WEB["React /satellites<br/>SVG chart"]
+    STATUS --> WEB
 ```
-The poller saves the raw JSON, computes perigee, and upserts on epoch and catalog number. The page requests the last 7 days and draws those rows. It does not open Postgres.
+The poller saves the raw JSON, computes perigee, and upserts on epoch and catalog number. SATCAT status lands in `satellite_status`. The page requests the last 7 days of perigee and the status rows, then draws those. It does not open Postgres.
 
 ## 5. Tech used and why
 | Layer | Technology | Why (one line) | Decision |
@@ -45,7 +47,7 @@ The poller saves the raw JSON, computes perigee, and upserts on epoch and catalo
 | Visualisation | React + SVG | One line chart, readable axis labels, no chart library | [ADR 0034](../decisions/0034-svg-perigee-chart-on-the-public-site.md) |
 | Runtime | nginx | Same origin for `/api` | [ADR 0021](../decisions/0021-react-vite-page-with-svg-radial-plots.md) |
 
-Key code: `web/src/satellites.js`, `web/src/PerigeeChart.jsx`, `web/src/SatellitesPage.jsx`, `api/ti_api/main.py` (`satellite_perigee`).
+Key code: `web/src/satellites.js`, `web/src/PerigeeChart.jsx`, `web/src/SatellitesPage.jsx`, `api/ti_api/main.py` (`satellite_perigee`, `satellite_status`).
 
 ## 6. Known limitations
 - The route rejects a window longer than 7 days, so this chart cannot show the months before that.
@@ -53,6 +55,8 @@ Key code: `web/src/satellites.js`, `web/src/PerigeeChart.jsx`, `web/src/Satellit
 - The altitude is two-body, not SGP4. A reboost and a bad element set can both look like a jump.
 - N2YO and the NASA homepages are outbound links. They are not the source of the plotted kilometers.
 - No data when the local machine is off ([ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md)).
+- Swift's drag estimate is unavailable. The page shows that sentence from the status row. Space-Track is not used on this page.
+- Viewport checks for this change: Playwright at 320, 375, and 1280 px.
 
 ## 7. Interview talking points
 - **30-second pitch:** Drag lowers perigee, and storms can speed it up. The public page asks FastAPI for the last 7 days of two-body perigee for five catalog numbers and draws that as an SVG line chart. Grafana still has the internal dashboard.

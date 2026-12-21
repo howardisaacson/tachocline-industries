@@ -1,24 +1,24 @@
 """Land CelesTrak SATCAT rows for the starter set, including DECAY_DATE.
 
-Issue #49. Drag Watch needs a decay date to compare with a prediction.
-None of the five tracked objects had a decay date on the 2026-10-25
-check. The column is still saved, unchanged, so a later date is in the
-raw zone when CelesTrak publishes one.
+Issue #49 landed the files. Issue #118 upserts them into
+``satellite_status`` and confirms decay only when ``DECAY_DATE`` is a
+date and ``OPS_STATUS_CODE`` is ``D``.
 
 https://celestrak.org/satcat/satcat-format.php
+https://celestrak.org/satcat/status.php
 
 One GET per catalog number, once a day. That is slower than the GP
 poll on purpose: a decay date does not move every two hours, and
 CelesTrak asks clients not to hammer a group. A 4xx is logged and not
 retried. HTTP 429 skips the catalog numbers still left in this run.
-This job does not open Postgres. The bytes and the manifest are the
-record.
+The raw bytes land first (ADR 0004). The upsert follows when Postgres
+is up.
 """
 
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -31,6 +31,13 @@ logger = logging.getLogger(__name__)
 SOURCE_DIR = "satcat"
 POLL_MINUTES = 24 * 60
 _URL = "https://celestrak.org/satcat/records.php?CATNR={catnr}&FORMAT=json"
+
+DECAYED_SQL = """
+SELECT norad_cat_id, decay_date
+FROM satellite_status
+WHERE confirmed_at IS NOT NULL
+ORDER BY norad_cat_id
+""".strip()
 
 
 def product_name(catnr: int) -> str:
@@ -49,7 +56,9 @@ def startup_line(raw_dir: str) -> str:
         f"CelesTrak SATCAT poller scheduled every {POLL_MINUTES} min for "
         f"catalog numbers {ids}. "
         f"raw_dir={raw_dir}/{SOURCE_DIR}. "
-        "Each file is saved with a sha256 manifest. Nothing is upserted."
+        "Each file is saved with a sha256 manifest, then upserted into "
+        "satellite_status. Decay is confirmed only when DECAY_DATE is set "
+        "and OPS_STATUS_CODE is D."
     )
 
 
@@ -128,3 +137,20 @@ def poll_satcat(
             )
             break
     return results
+
+
+def confirmed_decays(conn: object) -> dict[int, date | None]:
+    """Catalog numbers whose SATCAT decay has already been confirmed.
+
+    ``conn`` is a psycopg connection or a test fake with ``cursor``.
+    """
+    with conn.cursor() as cur:  # type: ignore[attr-defined]
+        cur.execute(DECAYED_SQL)
+        rows = cur.fetchall()
+    found: dict[int, date | None] = {}
+    for row in rows:
+        if isinstance(row, dict):
+            found[int(row["norad_cat_id"])] = row["decay_date"]
+        else:
+            found[int(row[0])] = row[1]
+    return found

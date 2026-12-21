@@ -22,7 +22,8 @@ httpx timeouts: https://www.python-httpx.org/advanced/timeouts/
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime
+from collections.abc import Mapping
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -56,7 +57,9 @@ def startup_line(raw_dir: str) -> str:
         f"catalog numbers {ids}. "
         f"raw_dir={raw_dir}/{SOURCE_DIR}. "
         "Rows upsert on (epoch, norad_cat_id). "
-        "Altitude is derived from mean motion and eccentricity."
+        "Altitude is derived from mean motion and eccentricity. "
+        "A catalog number is skipped after SATCAT confirms decay "
+        "with DECAY_DATE and OPS_STATUS_CODE D."
     )
 
 
@@ -115,21 +118,39 @@ def fetch_product(
     return FetchResult(product.name, status, path, None, False)
 
 
+def catalog_number(product: SwpcProduct) -> int:
+    """``gp-28485`` is catalog number 28485."""
+    return int(product.name.removeprefix("gp-"))
+
+
 def poll_celestrak_gp(
     client: httpx.Client,
     raw_dir: Path,
     *,
     now: datetime | None = None,
+    skip: Mapping[int, date | None] | None = None,
 ) -> list[FetchResult]:
-    """Fetch the five GP files once. Does not parse JSON or open Postgres."""
+    """Fetch GP files for objects that are not confirmed decayed.
+
+    Does not parse JSON. ``skip`` maps a catalog number to its SATCAT
+    decay date. A skipped object is logged at INFO and is not requested.
+    """
     moment = now if now is not None else datetime.now(UTC)
+    decayed = skip or {}
     logger.info(
-        "Fetching %s CelesTrak GP files into %s",
-        len(PRODUCTS),
+        "Fetching CelesTrak GP files into %s",
         raw_dir / SOURCE_DIR,
     )
     results: list[FetchResult] = []
     for product in PRODUCTS:
+        catnr = catalog_number(product)
+        if catnr in decayed:
+            logger.info(
+                "Skipping %s: SATCAT confirmed decay on %s",
+                product.name,
+                decayed[catnr],
+            )
+            continue
         result = fetch_product(client, raw_dir, product, moment)
         results.append(result)
         if result.stop_run:
