@@ -1,6 +1,6 @@
 # About this page: GOES X-ray flux
 
-> **Last reviewed:** 2026-10-26 · **Owner:** Howard Isaacson
+> **Last reviewed:** 2026-12-21 · **Owner:** Howard Isaacson
 >
 > Written from [the About template](../about-this-page-template.md) ([ADR 0009](../decisions/0009-about-this-page-for-every-section.md)).
 
@@ -47,7 +47,7 @@ SWPC publishes the JSON file. The poller saves the body unchanged, validates eve
 |---|---|---|---|
 | Ingestion | Python, httpx, pydantic, APScheduler 3.x | The same process adds a second interval job: fetch, land raw JSON, validate, upsert. | [ADR 0004](../decisions/0004-python-scheduled-pollers-with-raw-landing-zone.md) |
 | Storage | PostgreSQL + TimescaleDB | Hypertable `goes_xray_flux`, primary key `(time_tag, satellite, energy)`, 7-day chunks. | [ADR 0005](../decisions/0005-postgresql-timescaledb-for-time-series-storage.md) |
-| Visualisation | Grafana 13.2.4 | One full-width panel on the existing Solar wind dashboard: log axis and class bands. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
+| Visualisation | Grafana 13.2.5 | One full-width panel on the existing Solar wind dashboard: log axis and class bands. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
 | Runtime | Docker Compose | The existing `ingest` container. No new service. | [ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md), [ADR 0008](../decisions/0008-modular-monolith-before-microservices.md), [ADR 0014](../decisions/0014-when-to-use-more-than-one-docker-container.md) |
 
 Key code: [`ingest/ti_ingest/goes_xray.py`](../../ingest/ti_ingest/goes_xray.py), [`ingest/ti_ingest/models.py`](../../ingest/ti_ingest/models.py) (`XrayRow`), [`ingest/ti_ingest/load.py`](../../ingest/ti_ingest/load.py), [`ingest/ti_ingest/__main__.py`](../../ingest/ti_ingest/__main__.py), [`db/migrations/0002_goes_xray_flux.sql`](../../db/migrations/0002_goes_xray_flux.sql), [`dashboards/json/solar-wind.json`](../../dashboards/json/solar-wind.json).

@@ -1,6 +1,6 @@
 # About this page: Solar wind
 
-> **Last reviewed:** 2026-10-25 · **Owner:** Howard Isaacson
+> **Last reviewed:** 2026-12-21 · **Owner:** Howard Isaacson
 >
 > Written from [the About template](../about-this-page-template.md) ([ADR 0009](../decisions/0009-about-this-page-for-every-section.md)).
 
@@ -52,7 +52,7 @@ SWPC publishes the two JSON files. The poller saves each body unchanged, validat
 |---|---|---|---|
 | Ingestion | Python, httpx, pydantic, APScheduler 3.x | One scheduled process fetches, lands raw JSON, validates, and upserts. | [ADR 0004](../decisions/0004-python-scheduled-pollers-with-raw-landing-zone.md) |
 | Storage | PostgreSQL + TimescaleDB | Hypertables `solar_wind` and `rtsw_mag_1m`, primary key `(time_tag, source)`, 7-day chunks. | [ADR 0005](../decisions/0005-postgresql-timescaledb-for-time-series-storage.md) |
-| Visualisation | Grafana 13.2.4 | Internal mission control. The public React site is later and is not built. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
+| Visualisation | Grafana 13.2.5 | Internal mission control. The public React site is later and is not built. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
 | Runtime | Docker Compose | `db`, `migrate`, `ingest`, and `grafana` on the laptop. Database files live in the `pgdata` volume. Ingest takes the uid of `data/raw` so one Compose file works on macOS and Linux. | [ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md), [ADR 0008](../decisions/0008-modular-monolith-before-microservices.md), [ADR 0040](../decisions/0040-match-ingest-user-to-the-host.md) |
 | This feed | NOAA SWPC `json/rtsw` | First source: no account, 1-minute plasma and magnetic field, several spacecraft in one file. | [ADR 0003](../decisions/0003-first-data-source-noaa-swpc-real-time-solar-wind.md) |
 

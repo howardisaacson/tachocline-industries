@@ -41,7 +41,7 @@ Use option D.
 - `RAW_DATA_DIR` must be an absolute container path. A tilde, a relative path, or a path under `/Users` or `/home` is rejected.
 - `api` has no writable host mount, so it keeps uid 1000. Grafana and Postgres write named volumes (`grafana_data`, `pgdata`), not a checkout folder.
 - The Mac command is `docker compose`. The Omarchy command is `sudo docker compose`. That difference is stated in the README quick start. `scripts/dev-compose` runs the matching one. This does not add the user to a Docker group and does not switch the daemon to rootless.
-- Pulled images must publish `linux/amd64` and `linux/arm64`, so Apple Silicon, Intel, and Omarchy each run a native image. Checked 2026-11-13: `timescale/timescaledb:2.31.0-pg17-oss`, `grafana/grafana:13.2.4`, `node:22.23.4-alpine`, and `nginx:1.27-alpine` all do. On 2026-12-21, `python:3.15.2-slim-bookworm` also publishes `linux/amd64` and `linux/arm64`. Our own images are built on the machine that runs them. They are not published as a multi-arch manifest.
+- Pulled images must publish `linux/amd64` and `linux/arm64`, so Apple Silicon, Intel, and Omarchy each run a native image. Checked 2026-11-13: `timescale/timescaledb:2.31.0-pg17-oss` and `node:22.23.4-alpine` do. On 2026-12-21, `python:3.15.2-slim-bookworm`, `grafana/grafana:13.2.5`, and `nginx:1.30.6-alpine` also publish `linux/amd64` and `linux/arm64`. Our own images are built on the machine that runs them. They are not published as a multi-arch manifest.
 
 ## Consequences
 - Easier: a clean clone starts on either laptop without editing ids, paths, or tags.

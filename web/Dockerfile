@@ -15,7 +15,9 @@ COPY docs/data-links.md /repo/docs/data-links.md
 RUN npm run build
 
 # linux/amd64 and linux/arm64/v8, checked 2026-11-13.
-FROM nginx:1.27-alpine
+# 1.27 is no longer a supported nginx line. 1.30.6 is the current stable
+# release, including the fixes published on that line through 2026-11-05.
+FROM nginx:1.30.6-alpine
 
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/web/dist /usr/share/nginx/html
