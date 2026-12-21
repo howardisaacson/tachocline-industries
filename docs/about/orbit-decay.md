@@ -1,6 +1,6 @@
 # About this page: Orbit decay
 
-> **Last reviewed:** 2026-10-25 · **Owner:** Howard Isaacson
+> **Last reviewed:** 2026-12-21 · **Owner:** Howard Isaacson
 >
 > Written from [the About template](../about-this-page-template.md) ([ADR 0009](../decisions/0009-about-this-page-for-every-section.md)).
 
@@ -12,7 +12,7 @@ Puts satellite perigee next to geomagnetic activity. The question is whether sto
 ## 2. What you're seeing
 The dashboard window defaults to the last 7 days, in UTC. Red shaded bands are annotations on every panel.
 
-- **Perigee altitude:** five series, kilometers. ISS (NORAD 25544), Landsat 8 (39084), Landsat 9 (49260), HST (20580), and Swift (28485). Dots are on because a two-hour series can be a single point, and a line with no dots would hide it. A jump upward on the station is what a reboost looks like. A steady decline is what drag looks like. Apogee stays in `satellite_gp` and is not plotted. Interesting when Swift's perigee is falling while the station's is flat or rising.
+- **Perigee altitude:** five series, kilometers. ISS (NORAD 25544), Landsat 8 (39084), Landsat 9 (49260), HST (20580), and Swift (28485). Dots are on because a two-hour series can be a single point, and a line with no dots would hide it. A jump upward on the station is what a reboost looks like. A steady decline is what drag looks like. Apogee stays in `satellite_gp` and is not plotted. Swift re-entered on 2026-11-04, so a recent window can show no new Swift points. Older epochs stay on the chart when the time range includes them.
 - **Perigee change:** the same five satellites, in kilometers per day. Zero is the center of the axis. Negative means perigee fell between this epoch and the previous one. The first epoch for a satellite is absent here, because a slope needs two points. Until the second poll lands, this panel is empty. That is the measurement, not a broken query.
 - **3-hour Kp:** `planetary_kp_3h.kp`, axis 0 to 9, with a horizontal line at 5. [NOAA's scale page](https://www.spaceweather.gov/noaa-scales-explanation) pairs Kp 5 with a minor geomagnetic storm (G1) and Kp 9 with the top of that scale. The shaded band uses the same rows: it starts at `time_tag` and lasts three hours. Quiet stretches have no band.
 
@@ -42,12 +42,12 @@ flowchart LR
     BAND --> RATE
     BAND --> KPANEL
 ```
-The orbit poller and the Kp poller fill the two tables. This dashboard does not fetch anything. Perigee is the column already stored. The rate is computed in the panel query: subtract the previous perigee from this one, and divide by the number of days between the epochs. The window function runs on that satellite's full history, and the dashboard time range is applied afterward, so a point just inside the window can still see the epoch just before it. The shade is a Grafana annotation, which is a time region drawn on top of the panels. This page has no continuous aggregate and no React page. `GET /api/v1/satellite-perigee` and `GET /api/v1/kp-3h` read the same tables ([API](api.md)). The rate stays in the dashboard query.
+The orbit poller and the Kp poller fill the two tables. This dashboard does not fetch anything. Perigee is the column already stored. The rate is computed in the panel query: subtract the previous perigee from this one, and divide by the number of days between the epochs. The window function runs on that satellite's full history, and the dashboard time range is applied afterward, so a point just inside the window can still see the epoch just before it. The shade is a Grafana annotation, which is a time region drawn on top of the panels. This page has no continuous aggregate. The public [Satellite Tracking](/satellites) page draws the same perigee series from `GET /api/v1/satellite-perigee` for the last 7 days. `GET /api/v1/kp-3h` reads the Kp table ([API](api.md)). The rate stays in the dashboard query.
 
 ## 5. Tech used and why
 | Layer | Technology | Why (one line) | Decision |
 |---|---|---|---|
-| Visualisation | Grafana 13.2.4 | Three full-width panels and a time-region annotation. `schemaVersion` stays 39. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
+| Visualisation | Grafana 13.2.5 | Three full-width panels and a time-region annotation. `schemaVersion` stays 39. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
 | Storage | PostgreSQL + TimescaleDB | The charts read `satellite_gp` and `planetary_kp_3h`. The rate is not a new table. | [ADR 0005](../decisions/0005-postgresql-timescaledb-for-time-series-storage.md) |
 | Runtime | Docker Compose | The existing Grafana container. The JSON is a new file in the directory it already mounts. | [ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md) |
 
@@ -56,7 +56,7 @@ Key code: [`dashboards/json/orbit-decay.json`](../../dashboards/json/orbit-decay
 ## 6. Known limitations
 - One epoch cannot draw a rate. The second point appears after the next successful two-hour poll for that catalog number. A laptop that is off collects neither point ([ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md)).
 - The rate is the change in the two-body perigee, not an SGP4 state and not a measured height. A new element set can move because the fit changed, not only because the satellite did. Treat a single step with that in mind.
-- Ingest writes `data/raw` as the owner of that directory ([ADR 0029](../decisions/0029-match-ingest-user-to-the-host.md)). On Linux, a root-owned `data/raw` stops the container. `RAW_DATA_DIR` is the container path `/data/raw`.
+- Ingest writes `data/raw` as the owner of that directory ([ADR 0040](../decisions/0040-match-ingest-user-to-the-host.md)). On Linux, a root-owned `data/raw` stops the container. `RAW_DATA_DIR` is the container path `/data/raw`.
 - The shade assumes `time_tag` is the start of a three-hour block. The band is `time_tag` through `time_tag + 3 hours` for rows with `kp >= 5`. A quiet week has no bands. The 1-minute estimated Kp is not used for the shade, because the NOAA scale is the 3-hour index.
 - Kp and altitude are on one dashboard so the bands cross both charts. They are not a statistical test. A storm band sitting on a drop is a picture, not a fitted effect.
 - There is no history before the poller started. Space-Track `gp_history` was left optional.

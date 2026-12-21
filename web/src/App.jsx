@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { loadKp } from "./api.js";
+import { loadInterpretation, loadKp, loadSolarRv } from "./api.js";
 import {
   MONTH_MS,
   YEAR_MS,
@@ -12,6 +12,9 @@ import {
 } from "./kp.js";
 import { RadialPlot } from "./RadialPlot.jsx";
 import { SiteChrome } from "./SiteChrome.jsx";
+import { SolarRvChart } from "./SolarRvChart.jsx";
+import { SuviGallery } from "./SuviGallery.jsx";
+import { SOLAR_INSTRUMENTS, SOLAR_RV_WINDOW_MS, seriesFromRows } from "./solarRv.js";
 
 const ABOUT_SLUG = "space-weather";
 
@@ -23,6 +26,8 @@ const PLOTS = [
     note: "1-minute estimated Kp, averaged into 10-minute bins. The lap starts at midnight UTC.",
     valueKey: "estimated_kp",
     source: "minute",
+    sourceName: "NOAA SWPC",
+    sourceUrl: "https://www.swpc.noaa.gov/",
   },
   {
     id: "month",
@@ -32,6 +37,8 @@ const PLOTS = [
     valueKey: "kp",
     source: "gfz",
     windowMs: MONTH_MS,
+    sourceName: "GFZ",
+    sourceUrl: "https://www.gfz.de/",
   },
   {
     id: "year",
@@ -41,6 +48,8 @@ const PLOTS = [
     valueKey: "kp",
     source: "gfz",
     windowMs: YEAR_MS,
+    sourceName: "GFZ",
+    sourceUrl: "https://www.gfz.de/",
   },
   {
     id: "solar",
@@ -49,6 +58,8 @@ const PLOTS = [
     note: "Daily maximum of GFZ Kp across 11 years of 365 days. The lap is measured from 1 January 1932. A nowcast is still Kp, and the file replaces it later.",
     valueKey: "kp",
     source: "gfz",
+    sourceName: "GFZ",
+    sourceUrl: "https://www.gfz.de/",
   },
 ];
 
@@ -59,9 +70,16 @@ export function App() {
   useEffect(() => {
     const nowMs = Date.now();
     let cancelled = false;
-    loadKp(nowMs)
-      .then((pages) => {
-        if (!cancelled) setState({ status: "ready", nowMs, pages });
+    Promise.all([
+      loadKp(nowMs),
+      loadInterpretation().then(
+        (page) => ({ ok: true, page }),
+        (error) => ({ ok: false, message: error.message }),
+      ),
+      loadSolarRv(nowMs),
+    ])
+      .then(([pages, words, solar]) => {
+        if (!cancelled) setState({ status: "ready", nowMs, pages, words, solar });
       })
       .catch((error) => {
         if (!cancelled) setState({ status: "error", nowMs, message: error.message });
@@ -96,6 +114,16 @@ export function App() {
           <a className="button" href="#plots">
             Explore
           </a>
+          <p className="hero-credit">
+            Background: solar corona at totality, Exmouth, 20 Apr 2023.{" "}
+            <a
+              href="https://philhart.com/exmouth-eclipse/"
+              rel="noopener noreferrer"
+            >
+              Photo © Phil Hart
+            </a>
+            , CC BY-NC-SA 4.0
+          </p>
         </section>
 
         <section id="plots" className="section">
@@ -134,6 +162,10 @@ export function App() {
           </div>
         </section>
 
+        <SuviGallery />
+
+        <SolarRvSection state={state} />
+
         <section className="section about">
           <h2>About this page</h2>
           <p>
@@ -152,6 +184,58 @@ export function App() {
   );
 }
 
+function SolarRvSection({ state }) {
+  const solar = state.status === "ready" ? state.solar : null;
+  const series = solar?.ok ? seriesFromRows(solar.page.rows) : [];
+  const fromMs = state.nowMs == null ? 0 : state.nowMs - SOLAR_RV_WINDOW_MS;
+  return (
+    <section id="solar-rv" className="section">
+      <h2>Sun-as-a-star radial velocity</h2>
+      <p className="section-copy">
+        One velocity per exposure of the whole solar disk, in meters per second.
+        NEID is the WIYN spectrograph. EXPRES is the Lowell Discovery Telescope
+        spectrograph. The chart is a scatter of the latest published day: the
+        24 hours ending at the newest exposure. The time axis runs from 30
+        minutes before that exposure to 30 minutes after it, so earlier points
+        from that day stay off the plot. Point color is the signal-to-noise
+        ratio of that exposure: dim blue is the lowest SNR on the chart, yellow
+        is the highest, and gray means the archive did not publish one. The
+        outline is the instrument. Points are not connected. Move the pointer
+        over the plot to read that exposure's UTC time, velocity, and SNR.
+      </p>
+      {state.status === "loading" ? (
+        <p className="section-copy">Loading solar radial velocity…</p>
+      ) : null}
+      {solar && !solar.ok ? (
+        <p className="section-copy" role="status">
+          The API did not return solar radial velocity. The Kp rings above are
+          unchanged. Start the stack, then reload.
+        </p>
+      ) : null}
+      {solar?.ok ? (
+        <SolarRvChart series={series} fromMs={fromMs} toMs={state.nowMs} />
+      ) : null}
+      <ul className="perigee-legend">
+        {SOLAR_INSTRUMENTS.map((item) => (
+          <li key={item.id}>
+            <span className="swatch" style={{ background: item.color }} />
+            {item.name}
+          </li>
+        ))}
+      </ul>
+      <p>
+        <a
+          className="interpretation-link"
+          href="https://neid.ipac.caltech.edu/search_solar.php"
+          rel="noopener noreferrer"
+        >
+          NExScI Solar RV Archive
+        </a>
+      </p>
+    </section>
+  );
+}
+
 function PlotCard({ plot, state, fixedScale }) {
   const ready = state.status === "ready";
   const rows = ready ? rowsFor(plot, state) : [];
@@ -159,12 +243,18 @@ function PlotCard({ plot, state, fixedScale }) {
   const geometry = ready
     ? radialBins({ samples, nowMs: state.nowMs, plot: plot.id })
     : { binCount: 1, bins: [], max: 0, periodMs: 1 };
-  const tableRows = [...geometry.bins].sort((left, right) => right.time - left.time);
+  const csvRows = [...geometry.bins].sort((left, right) => right.time - left.time);
 
   return (
     <article className="plot-card">
       <h3>{plot.title}</h3>
-      <p>{plot.note}</p>
+      <p>
+        {plot.note} Original data:{" "}
+        <a href={plot.sourceUrl} rel="noopener noreferrer">
+          {plot.sourceName}
+        </a>
+        .
+      </p>
       <RadialPlot
         title={plot.title}
         lapLabel={plot.lapLabel}
@@ -172,43 +262,22 @@ function PlotCard({ plot, state, fixedScale }) {
         geometry={geometry}
         nowMs={ready ? state.nowMs : Date.UTC(2026, 0, 1)}
         fixedScale={fixedScale}
+        onDownloadCsv={() => download(`${plot.id}-kp.csv`, toCsv(csvRows))}
       />
-      <button
-        type="button"
-        className="button button-small"
-        onClick={() => download(`${plot.id}-kp.csv`, toCsv(tableRows))}
-      >
-        Download CSV
-      </button>
-      <div className="table-wrap">
-        <table>
-          <caption>{plot.title} values used in the ring</caption>
-          <thead>
-            <tr>
-              <th scope="col">Time (UTC)</th>
-              <th scope="col">Kp</th>
-              <th scope="col">Scale</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tableRows.length === 0 ? (
-              <tr>
-                <td colSpan={3}>No stored values in this window.</td>
-              </tr>
-            ) : (
-              tableRows.map((bin) => (
-                <tr key={bin.index}>
-                  <td>{new Date(bin.time).toISOString().slice(0, 16).replace("T", " ")}</td>
-                  <td>{bin.value.toFixed(2)}</td>
-                  <td>{gScale(bin.value) ?? "—"}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+      <p className="interpretation">{sentenceFor(plot, state)}</p>
+      <Link className="interpretation-link" to="/about/space-weather#how-the-sentence-is-worked-out">
+        How is this worked out?
+      </Link>
     </article>
   );
+}
+
+function sentenceFor(plot, state) {
+  if (state.status !== "ready") return "";
+  const words = state.words;
+  if (!words || !words.ok) return "The comparison is unavailable.";
+  const span = (words.page.spans ?? []).find((item) => item.span === plot.id);
+  return span ? span.sentence : "";
 }
 
 function rowsFor(plot, state) {

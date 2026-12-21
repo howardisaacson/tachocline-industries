@@ -1,7 +1,9 @@
 # Image shared by the migrate and ingest services (ADR 0014).
 # migrate applies SQL. ingest fetches SWPC files and upserts them.
-# linux/amd64 and linux/arm64/v8, checked 2026-11-13. No platform pin.
-FROM python:3.12-slim-bookworm
+# 3.15.2 is the 2026-10-25 security release. The floating 3.15 tag moves,
+# so the patch is pinned (ADR 0038). Bookworm stays so psql stays Postgres 15.
+# linux/amd64 and linux/arm64/v8, checked 2026-12-21. No platform pin.
+FROM python:3.15.2-slim-bookworm
 
 # Logs appear immediately instead of waiting for a full buffer.
 ENV PYTHONUNBUFFERED=1
@@ -21,7 +23,7 @@ COPY --chown=app:app ti_ingest ./ti_ingest
 
 # `app` is the account the entrypoint setuids to. 1000 is only the
 # fallback for migrate, which does not mount the landing zone. Ingest
-# points this account at the owner of /data/raw (ADR 0029). There is
+# points this account at the owner of /data/raw (ADR 0040). There is
 # no USER instruction: the entrypoint must start as root to call setuid.
 # Bytecode is not written next to the source, because /app may stay
 # owned by the build-time uid after that switch.

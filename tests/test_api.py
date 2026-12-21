@@ -15,16 +15,20 @@ from ti_api.main import app, get_connection, utc_now
 from ti_api.queries import (
     ALERTS_SQL,
     DECAY_SQL,
+    GFZ_DAY_SUMMARY_SQL,
     GFZ_KP_SQL,
     GOES_SQL,
     HEALTH_SQL,
     INGEST_LOG_SQL,
     KP_1M_SQL,
     KP_3H_SQL,
+    KP_DAY_SUMMARY_SQL,
     MAG_SQL,
     PERIGEE_SQL,
+    SOLAR_RV_SQL,
     SOLAR_WIND_SQL,
     SOURCES_SQL,
+    STATUS_SQL,
 )
 
 NOW = datetime(2026, 10, 26, 5, 0, tzinfo=UTC)
@@ -52,6 +56,11 @@ class FakeCursor:
         self.conn.calls.append((query, params))
 
     def fetchall(self) -> list[dict[str, object]]:
+        if self.conn.by_sql and self.conn.calls:
+            query = self.conn.calls[-1][0]
+            for key, rows in self.conn.by_sql.items():
+                if key in query:
+                    return rows
         return self.conn.rows
 
 
@@ -63,6 +72,7 @@ class FakeConn:
         self.fail = fail
         self.calls: list[tuple[str, tuple[object, ...]]] = []
         self.closed = False
+        self.by_sql: dict[str, list[dict[str, object]]] = {}
 
     def cursor(self) -> FakeCursor:
         return FakeCursor(self)
@@ -102,10 +112,16 @@ def test_queries_are_selects_with_placeholders() -> None:
         ALERTS_SQL,
         DECAY_SQL,
         GFZ_KP_SQL,
+        GFZ_DAY_SUMMARY_SQL,
+        KP_DAY_SUMMARY_SQL,
         PERIGEE_SQL,
+        SOLAR_RV_SQL,
+        STATUS_SQL,
     ):
         assert sql.startswith("SELECT")
         assert _WRITE_SQL.search(sql) is None
+    assert "provider = 'celestrak'" in PERIGEE_SQL
+    assert "provider = 'celestrak'" in DECAY_SQL
     assert sql_placeholders(SOLAR_WIND_SQL) == 3
     assert "%s" in SOURCES_SQL
     assert "%s" in INGEST_LOG_SQL
@@ -331,6 +347,34 @@ def test_new_series_share_the_window_and_return_rows(client: TestClient) -> None
     missing = client.get("/api/v1/satellite-perigee", params={"norad_cat_id": 0})
     assert missing.status_code == 422
 
+    client.conn.rows = [  # type: ignore[attr-defined]
+        {
+            "norad_cat_id": 28485,
+            "object_name": "SWIFT",
+            "object_id": "2004-047A",
+            "ops_status_code": "D",
+            "launch_date": "2004-11-20",
+            "decay_date": "2026-11-04",
+            "orbit_type": "IMP",
+            "lifetime_days": 8019,
+            "decay_scenario": "uncontrolled_reentry",
+            "decay_scenario_note": "Uncontrolled re-entry.",
+            "drag_status": "unavailable",
+            "drag_note": "Unavailable.",
+            "source": "celestrak-satcat",
+            "confirmed_at": MINUTE,
+            "updated_at": MINUTE,
+        }
+    ]
+    status = client.get("/api/v1/satellite-status", params={"norad_cat_id": 28485})
+    assert status.status_code == 200
+    body = status.json()
+    assert body["processing_level"] == "satcat-status"
+    assert body["rows"][0]["lifetime_days"] == 8019
+    assert body["rows"][0]["drag_status"] == "unavailable"
+    assert client.conn.calls[-1][0] == STATUS_SQL  # type: ignore[attr-defined]
+    assert client.conn.calls[-1][1][:2] == (28485, 28485)  # type: ignore[attr-defined]
+
 
 def test_kp_3h_allows_a_year_and_rejects_a_longer_range(client: TestClient) -> None:
     """The year ring is 365 days of 3-hour rows. Minute routes stay at 7 days."""
@@ -427,7 +471,10 @@ def test_openapi_lists_the_read_routes(client: TestClient) -> None:
         "/api/v1/alerts",
         "/api/v1/satellite-perigee",
         "/api/v1/kp-gfz",
+        "/api/v1/kp-interpretation",
         "/api/v1/satellite-decay",
+        "/api/v1/satellite-status",
+        "/api/v1/solar-rv",
     }
     for path in paths:
         assert list(paths[path]) == ["get"]
@@ -436,3 +483,68 @@ def test_openapi_lists_the_read_routes(client: TestClient) -> None:
     assert alias.status_code == 200
     assert alias.json() == {"status": "ok", "database": "ok"}
     assert "/api/health" not in paths
+
+
+def test_interpretation_sentence_uses_the_returned_mean(client: TestClient) -> None:
+    """The day sentence's two-decimal mean is the JSON current_mean."""
+    today = datetime(2026, 10, 26, tzinfo=UTC)
+    day_rows = []
+    for offset in range(8):
+        start = today - timedelta(days=offset)
+        mean = 3.0 if offset else 3.25
+        day_rows.append(
+            {
+                "day_start": start,
+                "mean_kp": mean,
+                "max_kp": 6.2 if offset == 0 else 2.0,
+                "max_time": start.replace(hour=14),
+                "n": 1440,
+            }
+        )
+    client.conn.by_sql = {  # type: ignore[attr-defined]
+        "planetary_kp_1m": day_rows,
+        "gfz_kp_3h": [],
+    }
+    response = client.get("/api/v1/kp-interpretation?span=day")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["computed_at"] == "2026-10-26T05:00:00Z"
+    assert len(body["spans"]) == 1
+    span = body["spans"][0]
+    assert span["category"] != "insufficient"
+    shown = f"{span['current_mean']:.2f}"
+    assert shown in span["sentence"]
+    assert f"{span['current_max']:.2f}" in span["sentence"]
+    assert "G2" in span["sentence"]
+    assert "14:00" in span["sentence"]
+
+
+def test_solar_rv_defaults_to_seven_days(client: TestClient) -> None:
+    client.conn.rows = [  # type: ignore[attr-defined]
+        {
+            "time_tag": MINUTE,
+            "instrument": "neid",
+            "rv_m_s": -640.1,
+            "rv_error_m_s": 0.3,
+            "snr": 400.0,
+            "exptime_s": 55.0,
+            "archive_jd": 2461346.2,
+            "archive_time_scale": "BJD",
+        }
+    ]
+    response = client.get("/api/v1/solar-rv")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["unit"] == "m/s"
+    assert body["processing_level"] == "solar-l2-rv"
+    assert body["rows"][0]["rv_m_s"] == -640.1
+    assert body["rows"][0]["instrument"] == "neid"
+    _query, params = client.conn.calls[-1]  # type: ignore[attr-defined]
+    assert params[0] == NOW - timedelta(days=7)
+    assert params[1] == NOW
+    assert params[2] == 5000
+    too_wide = client.get(
+        "/api/v1/solar-rv",
+        params={"from": "2026-10-01T00:00:00Z", "to": "2026-10-20T00:00:00Z"},
+    )
+    assert too_wide.status_code == 422

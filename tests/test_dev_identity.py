@@ -1,4 +1,4 @@
-"""Host identity for the local Compose stack (ADR 0029)."""
+"""Host identity for the local Compose stack (ADR 0040)."""
 
 from __future__ import annotations
 

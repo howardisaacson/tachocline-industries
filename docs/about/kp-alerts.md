@@ -1,6 +1,6 @@
 # About this page: Kp and SWPC alerts
 
-> **Last reviewed:** 2026-10-25 · **Owner:** Howard Isaacson
+> **Last reviewed:** 2026-12-21 · **Owner:** Howard Isaacson
 >
 > Written from [the About template](../about-this-page-template.md) ([ADR 0009](../decisions/0009-about-this-page-for-every-section.md)).
 
@@ -48,13 +48,13 @@ SWPC publishes the three JSON files. The poller saves each body unchanged, valid
 |---|---|---|---|
 | Ingestion | Python, httpx, pydantic, APScheduler 3.x | A third interval job in the same process: fetch, land raw JSON, validate, upsert. | [ADR 0004](../decisions/0004-python-scheduled-pollers-with-raw-landing-zone.md) |
 | Storage | PostgreSQL + TimescaleDB | Hypertables for 1-minute Kp, 3-hour Kp, and alerts. The unique key includes the time column. | [ADR 0005](../decisions/0005-postgresql-timescaledb-for-time-series-storage.md) |
-| Visualisation | Grafana 13.2.4 | One full-width dual-axis panel under Bz, then a full-width alerts table. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
+| Visualisation | Grafana 13.2.5 | One full-width dual-axis panel under Bz, then a full-width alerts table. | [ADR 0007](../decisions/0007-grafana-now-react-later-for-frontend.md) |
 | Runtime | Docker Compose | The existing `ingest` container. No new service. | [ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md), [ADR 0008](../decisions/0008-modular-monolith-before-microservices.md), [ADR 0014](../decisions/0014-when-to-use-more-than-one-docker-container.md) |
 
 Key code: [`ingest/ti_ingest/kp_alerts.py`](../../ingest/ti_ingest/kp_alerts.py), [`ingest/ti_ingest/models.py`](../../ingest/ti_ingest/models.py) (`Kp1mRow`, `Kp3hRow`, `AlertRow`), [`ingest/ti_ingest/load.py`](../../ingest/ti_ingest/load.py), [`ingest/ti_ingest/__main__.py`](../../ingest/ti_ingest/__main__.py), [`db/migrations/0003_kp_alerts.sql`](../../db/migrations/0003_kp_alerts.sql), [`dashboards/json/solar-wind.json`](../../dashboards/json/solar-wind.json).
 
 ## 6. Known limitations
-- Ingest writes `data/raw` as the owner of that directory ([ADR 0029](../decisions/0029-match-ingest-user-to-the-host.md)). On Linux, a root-owned `data/raw` stops the container. `RAW_DATA_DIR` is the container path `/data/raw`.
+- Ingest writes `data/raw` as the owner of that directory ([ADR 0040](../decisions/0040-match-ingest-user-to-the-host.md)). On Linux, a root-owned `data/raw` stops the container. `RAW_DATA_DIR` is the container path `/data/raw`.
 - No new rows while the local stack is off ([ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md)). On the 2026-10-25 check the 1-minute file held about six hours. An outage longer than that window is a gap that file cannot fill. The 3-hour file held about seven days, so a short outage can still be inside it.
 - The JSON key for 3-hour Kp is `Kp`. The column is `kp`. A missing required key is a rejected row (`rows_rejected`). An HTTP 4xx is logged and not retried. HTTP 429 skips the rest of that Kp/alerts run. The next try is the next scheduled poll. A validation reject still leaves `ingest_log.error` null.
 - `estimated_kp` and the 3-hour `kp` are `double precision` so the stored value keeps the 64-bit number from the file. `kp_index`, `a_running`, and `station_count` are integers. A non-integer in those fields is a rejected row.

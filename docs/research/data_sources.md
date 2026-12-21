@@ -45,6 +45,7 @@ Bonus (not satellite-native but related): `https://api.wheretheiss.at/v1/satelli
 - `https://services.swpc.noaa.gov/json/goes/primary/xrays-6-hour.json` (verified; 1-min `time_tag`, two energy bands 0.05–0.4 nm and 0.1–0.8 nm, `satellite: 18`). Also available as `-1-day`, `-3-day` and `-7-day` (not individually tested). Checked again 2026-10-25: keys are `time_tag` (with a `Z` suffix), `satellite`, `energy`, `flux`, `observed_flux`, `electron_correction`, and `electron_contaminaton` (that spelling is upstream). Issue #31 polls this 6-hour file only. The longer windows and the proton file are not polled.
 - `https://services.swpc.noaa.gov/json/goes/primary/integral-protons-6-hour.json` (verified)
 - Why: a log-scale time series that maps directly to flare classes (A/B/C/M/X). Good for threshold alerting and flare-event detection jobs.
+- SUVI images, checked 2026-11-09: `https://services.swpc.noaa.gov/images/animations/suvi/primary/{094,131,171,195,284,304}/`. Each directory lists `or_suvi-l2-ci*_g19_s*_e*_v1-0-2.png`. The home page stores one start time that existed in all six directories, `s20261109T003600Z`. The [product page](https://www.spaceweather.gov/products/goes-solar-ultraviolet-imager-suvi) labels those channels in angstroms. Not polled.
 
 **3. Kp index, alerts, aurora**: ☀️ geomagnetic response
 - `https://services.swpc.noaa.gov/json/planetary_k_index_1m.json` (verified, 1-min estimated Kp). Checked again 2026-10-25: keys are `time_tag`, `kp_index`, `estimated_kp`, and `kp`. Issue #32 polls this file.
@@ -63,10 +64,10 @@ Bonus (not satellite-native but related): `https://api.wheretheiss.at/v1/satelli
 - `https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json` (verified)
 - `https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=tle` (verified, ISS TLE)
 - ⚠️ **Rate policy ([docs](https://celestrak.org/NORAD/documentation/gp-data-formats.php)):** data refreshes every 2 h, so poll no more often. `GROUP=active` and `starlink` enforce one download per update. More than 50 HTTP 301/403/404 errors in 2 h gets your IP firewalled. Always use `.org`, not `.com`. Default format became CSV in May 2026, so pass `FORMAT=json`.
-- Issue #34 polls the five starter-set catalog numbers (ISS 25544, Landsat 8 39084, Landsat 9 49260, HST 20580, Swift 28485) at `gp.php?CATNR=<id>&FORMAT=json` every 2 hours. It does not use `GROUP=active`. TLE layout and the altitude constants are linked from [tracked-satellites.md](tracked-satellites.md).
+- Issue #34 polls the five starter-set catalog numbers (ISS 25544, Landsat 8 39084, Landsat 9 49260, HST 20580, Swift 28485) at `gp.php?CATNR=<id>&FORMAT=json` every 2 hours. It does not use `GROUP=active`. After SATCAT confirms decay (`DECAY_DATE` and status `D`), that catalog number is skipped (issue #118). TLE layout and the altitude constants are linked from [tracked-satellites.md](tracked-satellites.md). Swift's decay write-up is [swift-decay.md](swift-decay.md).
 - Why: shows polite polling (conditional fetch, backoff, stopping on errors). You can propagate with SGP4 (`sgp4` / `skyfield` Python libraries) to plot live ground tracks and compute passes over Berkeley.
 
-**6. Space-Track.org**: the authoritative source of the same GP data plus decay and conjunction data. You need a free account and must use session-cookie login. Verified that it returns 401 without login. Use CelesTrak first.
+**6. Space-Track.org**: the authoritative source of the same GP data plus decay and conjunction data. You need a free account and must use session-cookie login. Verified that it returns 401 without login. Use CelesTrak first. What may be shown publicly is [data-licenses.md](data-licenses.md): Space-Track stays off the public site and API.
 
 **7. SatNOGS**: a global network of open-source amateur ground stations receiving cubesat downlinks. This is the most literal "satellite data stream" on the list.
 - `https://network.satnogs.org/api/observations/?format=json` (verified, no auth). Each record has station lat/lon, NORAD ID, and links to audio (`.ogg`), waterfall PNG and demodulated frames.
@@ -121,7 +122,7 @@ Bonus (not satellite-native but related): `https://api.wheretheiss.at/v1/satelli
 
 | Layer | Pick | Why / resume keyword |
 |---|---|---|
-| Language | **Python 3.12** + `httpx`, `pydantic` | Typed data validation at the ingestion boundary |
+| Language | **Python 3.15** + `httpx`, `pydantic` | Typed data validation at the ingestion boundary |
 | Ingestion | Small poller scripts run by **APScheduler** (or cron) to start; graduate to **Prefect** or **Dagster** later | "Built scheduled ETL pipelines"; orchestration comes later and is a visible upgrade |
 | Database | **PostgreSQL 16 + TimescaleDB** in Docker (add **PostGIS** for FIRMS) | Hypertables, continuous aggregates, retention policies. Skip SQLite: you would migrate in week 2 anyway. |
 | Raw layer | Save every raw response to `data/raw/<source>/<date>/…json` (later S3/MinIO), then parse into tables | Bronze/silver (medallion) pattern, replayability |

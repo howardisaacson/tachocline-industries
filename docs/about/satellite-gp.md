@@ -1,10 +1,10 @@
 # About this page: Satellite GP history
 
-> **Last reviewed:** 2026-10-25 · **Owner:** Howard Isaacson
+> **Last reviewed:** 2026-12-21 · **Owner:** Howard Isaacson
 >
 > Written from [the About template](../about-this-page-template.md) ([ADR 0009](../decisions/0009-about-this-page-for-every-section.md)).
 
-The rows live in `satellite_gp`. Perigee and its change over time are drawn on the **Orbit decay** dashboard ([orbit-decay.md](orbit-decay.md)). The Solar wind dashboard still links here, and its health stat leaves these rows out on purpose. After `docker compose up`, open `http://127.0.0.1:3000` and the **Orbit decay** dashboard. The link **About satellite GP** is on both dashboards: [`docs/about/satellite-gp.md`](https://github.com/howardisaacson/tachocline-industries/blob/main/docs/about/satellite-gp.md).
+The rows live in `satellite_gp`. Perigee and its change over time are drawn on the **Orbit decay** dashboard ([orbit-decay.md](orbit-decay.md)). The public site draws the same perigee series at `/satellites` ([satellite-tracking.md](satellite-tracking.md)). The Solar wind dashboard still links here, and its health stat leaves these rows out on purpose. After `docker compose up`, open `http://127.0.0.1:3000` and the **Orbit decay** dashboard. The link **About satellite GP** is on both dashboards: [`docs/about/satellite-gp.md`](https://github.com/howardisaacson/tachocline-industries/blob/main/docs/about/satellite-gp.md).
 
 ## 1. Purpose
 Keeps a history of general perturbations (GP) for five satellites and stores a perigee and apogee altitude derived from each element set. The set is the International Space Station, Landsat 8, Landsat 9, the Hubble Space Telescope, and NASA Swift ([tracked-satellites.md](../research/tracked-satellites.md)). The page is for someone asking where the orbit numbers come from, and for an interviewer asking how a TLE becomes an altitude. These are real-time mean elements. They are not an SGP4 ephemeris and not a measured height.
@@ -12,7 +12,7 @@ Keeps a history of general perturbations (GP) for five satellites and stores a p
 ## 2. What you're seeing
 On **Orbit decay**, perigee is the top chart and the change in perigee is the chart under it. The health stat on **Solar wind**, **Minutes since last good ingest**, still describes the 5-minute space-weather feeds. A `gp-*` source is written to `ingest_log` and then ignored by that query, because a healthy orbit poll is two hours old and would otherwise paint the 5-minute stat red.
 
-The stored altitudes are kilometers above Earth's equatorial radius. For a nearly circular orbit, perigee and apogee are close. A jump up on the station is consistent with a reboost, and a steady drop on Swift is consistent with drag. Swift was still in orbit on the 2026-10-25 catalog check, with no SATCAT decay date.
+The stored altitudes are kilometers above Earth's equatorial radius. For a nearly circular orbit, perigee and apogee are close. A jump up on the station is consistent with a reboost, and a steady drop on Hubble is consistent with drag. Swift re-entered on 2026-11-04. After SATCAT confirms that decay, the GP poll skips 28485. Older Swift epochs stay in `satellite_gp`. The write-up is [swift-decay.md](../research/swift-decay.md).
 
 ## 3. Data source & cadence
 | Item | Value |
@@ -22,10 +22,10 @@ The stored altitudes are kilometers above Earth's equatorial radius. For a nearl
 | Endpoint | One URL per catalog number: `https://celestrak.org/NORAD/elements/gp.php?CATNR=<id>&FORMAT=json`. Not `GROUP=active`. |
 | Format / access | JSON over HTTPS, no auth. `User-Agent` is `INGEST_USER_AGENT`. `FORMAT=json` is required: the default became CSV in May 2026. |
 | Upstream update cadence | CelesTrak checks for new GP data once every two hours ([gp-data-formats.php](https://celestrak.org/NORAD/documentation/gp-data-formats.php)). |
-| Our polling cadence | Every 120 minutes, on startup and then on that interval. The number is `POLL_MINUTES` in `celestrak_gp.py`. It does not read `SWPC_POLL_MINUTES`. |
+| Our polling cadence | Every 120 minutes, on startup and then on that interval. The number is `POLL_MINUTES` in `celestrak_gp.py`. It does not read `SWPC_POLL_MINUTES`. Catalog numbers with a confirmed SATCAT decay are skipped. |
 | End-to-end latency | Not measured here. A new element set waits for the next two-hour poll. |
 | Processing level | Real-time mean elements (OMM JSON). Perigee and apogee are derived. Space-Track `gp_history` adds the last 400 days when the account is set. |
-| History we keep | Whatever the poller has upserted into the Docker volume `pgdata`, from the first successful run forward. Raw copies stay under `data/raw/celestrak_gp/<YYYY-MM-DD>/`. There is no retention job and no backfill. |
+| History we keep | Whatever the poller has upserted into the Docker volume `pgdata`, from the first successful run forward. Raw copies stay under `data/raw/celestrak_gp/<YYYY-MM-DD>/`. Space-Track history, when the account is set, lands under `data/raw/spacetrack_gp/` with a `.manifest.json` sidecar (URL, time, sha256). SATCAT records, including `DECAY_DATE`, land once a day under `data/raw/satcat/` with the same sidecar and upsert into `satellite_status`. |
 
 ### TLE and element-set references
 Checked 2026-10-25; each returned HTTP 200.
@@ -46,7 +46,7 @@ flowchart LR
     POLL -->|pydantic, then two-body altitude| DB[("PostgreSQL + TimescaleDB<br/>satellite_gp")]
     POLL -->|one ingest_log row per catalog number| LOG[("ingest_log")]
 ```
-CelesTrak publishes one JSON array per catalog number. The poller saves each body unchanged, validates the object, computes perigee and apogee, and upserts on `(epoch, norad_cat_id)`. The same run writes one `ingest_log` row per catalog number it attempted. Grafana's health query skips sources whose names start with `gp-`. The **Orbit decay** dashboard reads `satellite_gp` and `planetary_kp_3h`. This path has no continuous aggregate. `GET /api/v1/satellite-perigee` returns the two altitudes. `GET /api/v1/satellite-decay` returns the change in kilometers per day ([API](api.md)). Space-Track `gp_history` is a separate daily job for the same table. It runs when `SPACETRACK_USER` and `SPACETRACK_PASSWORD` are set, and it requests the last 400 days. Empty credentials skip that job.
+CelesTrak publishes one JSON array per catalog number. The poller saves each body unchanged, validates the object, computes perigee and apogee, and upserts on `(epoch, norad_cat_id)`. Confirmed decays in `satellite_status` are skipped before the GET. The same run writes one `ingest_log` row per catalog number it attempted. Grafana's health query skips sources whose names start with `gp-`. The **Orbit decay** dashboard reads `satellite_gp` and `planetary_kp_3h`. This path has no continuous aggregate. `GET /api/v1/satellite-perigee` returns the two altitudes. `GET /api/v1/satellite-decay` returns the change in kilometers per day ([API](api.md)). Both public routes keep rows whose `provider` is `celestrak`. Space-Track `gp_history` is a separate daily job for the same table and sets `provider` to `spacetrack`. It does not clear a `celestrak` tag. It runs when `SPACETRACK_USER` and `SPACETRACK_PASSWORD` are set, and it requests the last 400 days. Empty credentials skip that job.
 
 ## 5. Tech used and why
 | Layer | Technology | Why (one line) | Decision |
@@ -56,11 +56,12 @@ CelesTrak publishes one JSON array per catalog number. The poller saves each bod
 | Altitude | Two-body formula in Python | The JSON has mean motion and eccentricity, not altitude. SGP4 can wait until a chart needs a position. | Same poller pattern as the SWPC jobs. Not a new ADR. |
 | Runtime | Docker Compose | The existing `ingest` container. No new service. | [ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md), [ADR 0008](../decisions/0008-modular-monolith-before-microservices.md), [ADR 0014](../decisions/0014-when-to-use-more-than-one-docker-container.md) |
 
-Key code: [`ingest/ti_ingest/celestrak_gp.py`](../../ingest/ti_ingest/celestrak_gp.py), [`ingest/ti_ingest/elements.py`](../../ingest/ti_ingest/elements.py), [`ingest/ti_ingest/models.py`](../../ingest/ti_ingest/models.py) (`GpRow`), [`ingest/ti_ingest/load.py`](../../ingest/ti_ingest/load.py), [`ingest/ti_ingest/__main__.py`](../../ingest/ti_ingest/__main__.py), [`db/migrations/0004_satellite_gp.sql`](../../db/migrations/0004_satellite_gp.sql).
+Key code: [`ingest/ti_ingest/celestrak_gp.py`](../../ingest/ti_ingest/celestrak_gp.py), [`ingest/ti_ingest/satcat.py`](../../ingest/ti_ingest/satcat.py), [`ingest/ti_ingest/decay.py`](../../ingest/ti_ingest/decay.py), [`ingest/ti_ingest/elements.py`](../../ingest/ti_ingest/elements.py), [`ingest/ti_ingest/models.py`](../../ingest/ti_ingest/models.py) (`GpRow`, `SatcatRow`), [`ingest/ti_ingest/load.py`](../../ingest/ti_ingest/load.py), [`ingest/ti_ingest/__main__.py`](../../ingest/ti_ingest/__main__.py), [`db/migrations/0004_satellite_gp.sql`](../../db/migrations/0004_satellite_gp.sql), [`db/migrations/0008_satellite_status.sql`](../../db/migrations/0008_satellite_status.sql).
 
 ## 6. Known limitations
-- Ingest writes `data/raw` as the owner of that directory ([ADR 0029](../decisions/0029-match-ingest-user-to-the-host.md)). On Linux, a root-owned `data/raw` stops the container. `RAW_DATA_DIR` is the container path `/data/raw`.
-- No new rows while the local stack is off ([ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md)). Without `SPACETRACK_USER` and `SPACETRACK_PASSWORD`, history is only what the two-hour CelesTrak poll has collected. The Space-Track job asks for 400 days, not the whole catalog.
+- Ingest writes `data/raw` as the owner of that directory ([ADR 0040](../decisions/0040-match-ingest-user-to-the-host.md)). On Linux, a root-owned `data/raw` stops the container. `RAW_DATA_DIR` is the container path `/data/raw`.
+- No new rows while the local stack is off ([ADR 0002](../decisions/0002-build-locally-first-with-docker-compose.md)). Without `SPACETRACK_USER` and `SPACETRACK_PASSWORD`, history is only what the two-hour CelesTrak poll has collected. The Space-Track job asks for 400 days, not the whole catalog. A successful `gp_history` download writes `<file>.manifest.json` beside the JSON ([ADR 0032](../decisions/0032-raw-landing-manifest-for-drag-watch.md)).
+- SATCAT is saved raw once a day and upserted into `satellite_status`. Decay is confirmed only when `DECAY_DATE` is set and `OPS_STATUS_CODE` is `D`. A lone GP 404 stays an error and the next interval still tries. Confirmed objects are skipped on later GP polls. `GET /api/v1/satellite-status` reads that table. Swift's first confirmation is documented in [swift-decay.md](../research/swift-decay.md).
 - The altitude is two-body: `n` in radians per second is mean motion times `2π / 86400`, `a = (μ / n²)^(1/3)`, perigee is `a(1-e) − R`, apogee is `a(1+e) − R`. μ is 398600.0 km³/s² and R is 6378.137 km, from the NASA fact sheet. A TLE mean motion is Kozai. SGP4 converts it before propagating ([AIAA 2006-6753](https://celestrak.org/publications/AIAA/2006-6753/AIAA-2006-6753.pdf)). The difference is small beside a reboost. Do not quote these kilometers as an SGP4 state.
 - A 4xx is logged and not retried. HTTP 429 skips the catalog numbers still left in that run. The next try is two hours later. The solar-wind, GOES, and Kp jobs are separate schedule entries.
 - If Postgres is down, the raw files stay on disk and that run is not upserted.

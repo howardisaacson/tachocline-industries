@@ -70,7 +70,7 @@
       "id": 1,
       "type": "timeseries",
       "title": "Perigee altitude",
-      "description": "Two-body perigee altitude in kilometers for ISS (25544), Landsat 8 (39084), Landsat 9 (49260), HST (20580), and Swift (28485). One point per element epoch. A jump up on the station is consistent with a reboost. A steady drop is consistent with drag. Apogee is stored in satellite_gp and is not drawn here, so the legend stays at five series. Points are drawn because the poll is every two hours; a line with no dots would hide a single epoch.",
+      "description": "Two-body perigee altitude in kilometers for ISS (25544), Landsat 8 (39084), Landsat 9 (49260), HST (20580), and Swift (28485). One point per element epoch. A jump up on the station is consistent with a reboost. A steady drop is consistent with drag. Swift re-entered on 2026-11-04; later windows can have no new Swift points, and older epochs stay when the time range includes them. Apogee is stored in satellite_gp and is not drawn here, so the legend stays at five series. Points are drawn because the poll is every two hours; a line with no dots would hide a single epoch.",
       "datasource": {
         "type": "postgres",
         "uid": "tachocline-pg"

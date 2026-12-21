@@ -21,7 +21,7 @@ Phased milestones. Each phase ends with something demoable, its About pages writ
 ## Phase 2: Space-weather context + satellites
 - [x] GOES X-ray flux (flares): poller, `goes_xray_flux` hypertable, log-scale panel on the Solar wind dashboard (issue #31)
 - [x] Kp and SWPC alerts: 1-minute and 3-hour Kp plus alerts.json, Bz/Kp panel on the Solar wind dashboard (issue #32)
-- [x] CelesTrak GP data for a **chosen set of satellites tracked over time**. The starter set is ISS, Landsat 8, Landsat 9, HST, and Swift ([tracked-satellites.md](research/tracked-satellites.md), issue #33). History and a two-body altitude from mean motion are stored by the 2-hour poller (issue #34, [About page](about/satellite-gp.md)). Issue #33 stays open until a tracked object has a decay date. **[H6] [H11]**
+- [x] CelesTrak GP data for a **chosen set of satellites tracked over time**. The starter set is ISS, Landsat 8, Landsat 9, HST, and Swift ([tracked-satellites.md](research/tracked-satellites.md), issue #33). History and a two-body altitude from mean motion are stored by the 2-hour poller (issue #34, [About page](about/satellite-gp.md)). Swift now has SATCAT decay date 2026-11-04. Issue #33 stays open until Howard closes it. **[H6] [H11]**
 - [x] Join space weather ↔ satellite altitude-decay rate on a dashboard. Perigee, kilometers per day, and 3-hour Kp with storm bands are the **Orbit decay** dashboard (issue #35, [About page](about/orbit-decay.md)). A rate appears after a satellite has two epochs.
 - [x] GFZ definitive 3-hour Kp since 1932 in `gfz_kp_3h`, separate from the SWPC estimate, `GET /api/v1/kp-gfz` ([ADR 0022](decisions/0022-store-gfz-kp-apart-from-swpc-estimates.md))
 - [x] Space-Track `gp_history` for the starter set when credentials are set, and `GET /api/v1/satellite-decay` for kilometers per day ([ADR 0023](decisions/0023-backfill-gp-history-and-serve-perigee-rate.md))
@@ -29,10 +29,16 @@ Phased milestones. Each phase ends with something demoable, its About pages writ
 - [x] API URL versioning under `/api/v1` with hidden unversioned aliases during cutover (issue #89, [ADR 0028](decisions/0028-version-read-api-under-api-v1.md)).
 
 ## Phase 3: Public website
+- [x] License the code under Apache 2.0, docs under CC BY 4.0, and keep the name and logo in [TRADEMARKS.md](../TRADEMARKS.md) (issue #97, [ADR 0030](decisions/0030-apache-2-license-with-trademark-policy.md))
 - [x] Design survey: SpaceX-style brief plus space and science references ([design_survey.md](research/design_survey.md), issue #37), [ADR 0013](decisions/0013-design-by-studying-existing-sites.md)
 - [x] Design brief using the TI graphic **[H3]** (issue #38): [`docs/design-brief.md`](design-brief.md), accent choice in [ADR 0025](decisions/0025-brand-accent-from-logo-orange.md)
 - [x] First public page: radial Kp plots (day, month, year; 11-year plot deferred until a Kp backfill), [ADR 0020](decisions/0020-radial-time-plots-for-space-weather.md), [ADR 0021](decisions/0021-react-vite-page-with-svg-radial-plots.md)
-- [ ] Rest of the React site (satellite, data, and workflow pages). Plotly.js waits for a later line-chart view, [ADR 0007](decisions/0007-grafana-now-react-later-for-frontend.md)
+- [x] Per-plot **Change Data View** toggle: radial unwinds to time-on-x and back (~1 s; reduced-motion skips), [ADR 0029](decisions/0029-radial-cartesian-unwind-toggle.md) (issue #94)
+- [x] **Satellite Tracking** at `/satellites`: why orbit decay matters, the five-satellite perigee chart, and a tracking link plus a homepage for each object (issue #109, [ADR 0034](decisions/0034-svg-perigee-chart-on-the-public-site.md))
+- [x] Public orbit routes return CelesTrak rows only. Space-Track stays off the public site and API, and CelesTrak's usage policy is quoted (issues #105 and #106, [ADR 0035](decisions/0035-what-may-be-shown-publicly.md))
+- [x] One plain-language sentence under each Kp ring, from fixed rules on the stored means ([ADR 0036](decisions/0036-plain-language-kp-sentences.md), issue #96)
+- [x] First Sun-as-a-star plot: 7-day NEID and EXPRES radial velocity on the home page, in Grafana, and on `GET /api/v1/solar-rv` (issue #76, first slice, [ADR 0037](decisions/0037-solar-rv-scalars-from-neid-and-expres.md)). HARPS, HARPS-N, KPF, and spectra stay on the issue.
+- [ ] Rest of the React site (data pages). The public perigee chart is SVG ([ADR 0034](decisions/0034-svg-perigee-chart-on-the-public-site.md))
 - [x] Mobile-first breakpoints and Playwright viewport tests for every page **[H5]** (issue #40). Space-weather checks 320 (no horizontal scroll), 375, 768, and 1280 px in CI. [ADR 0012](decisions/0012-responsive-design-mobile-and-desktop.md)
 - [x] About link on every page (issue #41). `docs/about/*.md` is rendered in the React site; the space-weather page links to `/about/space-weather`. [ADR 0009](decisions/0009-about-this-page-for-every-section.md), [ADR 0024](decisions/0024-render-about-markdown-in-react.md)
 - [x] **"How the science is done" page** at `/workflow` from [data-science-workflow.md](data-science-workflow.md), About at `/about/data-science-workflow` (issue #42), [ADR 0016](decisions/0016-data-science-workflow-as-first-class-feature.md), Mermaid via [ADR 0026](decisions/0026-render-mermaid-in-doc-pages.md)
@@ -46,7 +52,10 @@ Phased milestones. Each phase ends with something demoable, its About pages writ
 - [ ] Natural-language (text-to-SQL) query agent with SELECT-only role, timeouts, row limits, and the SQL shown to the user ([ai-agents.md](ai-agents.md))
 
 ## Phase 5: Value-add science features
+- [x] Drag Watch acquisition: Space-Track `gp_history`, CelesTrak SATCAT decay records, and the GFZ Kp/ap/F10.7 file land in the raw zone with a sha256 manifest (issue #49, [ADR 0032](decisions/0032-raw-landing-manifest-for-drag-watch.md))
+- [x] Drag Watch backtest: time-ordered persistence errors at 30/7/1 days before SATCAT decay for the February 2022 launch, published on the workflow page (issue #52, [ADR 0033](decisions/0033-time-ordered-decay-backtest.md))
 - [ ] **Drag Watch, the orbital decay and re-entry predictor**, run through the full [data science workflow](data-science-workflow.md) (provenance → backtests vs SATCAT decay dates → intervals → monitoring), [ADR 0016](decisions/0016-data-science-workflow-as-first-class-feature.md): how long tracked satellites stay up, and how flares/storms inflate the thermosphere and speed up drag; Starlink Feb 2022 as the validation case study **[H6] [H11]**
+- [x] Handle de-orbited satellites: confirm decay from SATCAT, stop the GP poll, keep history, and record lifetime, scenario, and drag status. Swift is the first worked example (issue #118, [ADR 0039](decisions/0039-confirm-decay-from-satcat-before-stopping-gp-polls.md), [swift-decay.md](research/swift-decay.md)). ADR 0039 is Proposed.
 - [ ] **Rust (PyO3) propagation/drag module** benchmarked against Python, [ADR 0015](decisions/0015-where-rust-could-fit.md) **[H9]**
 - [ ] **Sun-as-a-star:** compare solar activity with stellar activity (S-index, Ca II H&K) from Howard's domain **[H7]**
 - [ ] **Space weather → power grids:** "impact of flare/storm X on power grids" explainer **[H8]**

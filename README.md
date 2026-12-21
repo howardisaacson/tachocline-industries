@@ -6,6 +6,15 @@ Tachocline Industries (TI) is a portfolio project by **Howard Isaacson** (astron
 
 > The **tachocline** is the shear layer at the base of the Sun's convection zone, thought to drive the solar dynamo. That dynamo powers the activity this site tracks: sunspots, flares, CMEs, and solar wind, and their effects on Earth and on satellites.
 
+## Contents
+- [Goals](#goals)
+- [Current status (2026-10-25)](#current-status-2026-10-25)
+- [Planned stack](#planned-stack)
+- [Documentation](#documentation)
+- [Quick start](#quick-start)
+- [Data credits](#data-credits)
+- [License and trademarks](#license-and-trademarks)
+
 ## Goals
 1. **Job-search portfolio** for data engineering, data science, and software engineering roles. It shows a real end-to-end system: ingestion → storage → API → visualisation → (later) cloud deployment.
 2. **Learn by building**, with full understanding: databases, Grafana, APIs, JavaScript/React, service architecture, cloud, and Rust. Every decision is recorded as an [ADR](docs/decisions/README.md), and every page has an ["About this page"](docs/about-this-page-template.md).
@@ -43,10 +52,13 @@ Python pollers (APScheduler) → PostgreSQL + TimescaleDB → FastAPI → Grafan
 | [docs/about-this-page-template.md](docs/about-this-page-template.md) | Template for each page's About section |
 
 ## Quick start
-Install [Docker](https://docs.docker.com/get-started/get-docker/). From this directory, copy the env file once and edit the passwords. Do not commit `.env`.
+Install [Docker](https://docs.docker.com/get-started/get-docker/), then from this directory on the **`develop`** branch. That is the branch the local stack is built from. `main` is the protected release line and is not the day-to-day checkout. Copy the env file once and edit the passwords. Do not commit `.env`.
 
 ```bash
+git checkout develop
+git pull
 cp .env.example .env
+# edit the passwords in .env; do not commit that file
 ```
 
 One `docker-compose.yml` starts the database, the one-shot migration, ingest, the API, Grafana, and the website. It chooses the user id, keeps `RAW_DATA_DIR` at the container path `/data/raw`, and lets Docker pull the architecture for that machine.
@@ -76,3 +88,6 @@ The website is [http://127.0.0.1:8080](http://127.0.0.1:8080) (host port `WEB_PO
 
 ## Data credits
 NOAA Space Weather Prediction Center, CelesTrak / 18th Space Defense Squadron, NASA (FIRMS, CMR, SDO, DONKI), ESA Copernicus, SatNOGS / Libre Space Foundation. See the research doc for details.
+
+## License and trademarks
+Source code, SQL, and configuration are under the [Apache License 2.0](LICENSE). Original prose in `docs/` is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The name **Tachocline Industries** and the TI logo are trademarks of Howard Isaacson and are not included in those grants: a fork must rename and rebrand, and may say it is based on this project. See [TRADEMARKS.md](TRADEMARKS.md) and [ADR 0030](docs/decisions/0030-apache-2-license-with-trademark-policy.md). This is not legal advice.

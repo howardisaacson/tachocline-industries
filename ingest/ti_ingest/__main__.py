@@ -41,6 +41,12 @@ from ti_ingest.kp_alerts import poll_kp_alerts
 from ti_ingest.kp_alerts import startup_line as kp_startup_line
 from ti_ingest.load import DBConnection, store_fetch
 from ti_ingest.migrate import DatabaseSettings
+from ti_ingest.satcat import POLL_MINUTES as SATCAT_POLL_MINUTES
+from ti_ingest.satcat import confirmed_decays, poll_satcat
+from ti_ingest.satcat import startup_line as satcat_startup_line
+from ti_ingest.solar_rv import POLL_MINUTES as SOLAR_RV_POLL_MINUTES
+from ti_ingest.solar_rv import fetch_solar_rv
+from ti_ingest.solar_rv import startup_line as solar_rv_startup_line
 from ti_ingest.spacetrack_gp import POLL_MINUTES as SPACETRACK_POLL_MINUTES
 from ti_ingest.spacetrack_gp import SpaceTrackSettings, poll_spacetrack
 from ti_ingest.spacetrack_gp import startup_line as spacetrack_startup_line
@@ -53,6 +59,8 @@ GOES_JOB_ID = "goes_xray"
 KP_JOB_ID = "kp_alerts"
 CELESTRAK_JOB_ID = "celestrak_gp"
 GFZ_JOB_ID = "gfz_kp"
+SOLAR_RV_JOB_ID = "solar_rv"
+SATCAT_JOB_ID = "satcat_decay"
 SPACETRACK_JOB_ID = "spacetrack_gp_history"
 # A start that is a few seconds late still runs once. Later than this,
 # the run is skipped instead of firing a backlog. coalesce does the same
@@ -189,6 +197,40 @@ def add_gfz_job(scheduler: BlockingScheduler, job: Callable[[], None]) -> Job:
     )
 
 
+def add_solar_rv_job(scheduler: BlockingScheduler, job: Callable[[], None]) -> Job:
+    """Register the daily NEID and EXPRES TAP pull. Not ``SWPC_POLL_MINUTES``.
+
+    The tables change when the archives publish a new day. Polling them
+    every five minutes would repeat the same query.
+    """
+    return scheduler.add_job(
+        job,
+        "interval",
+        minutes=SOLAR_RV_POLL_MINUTES,
+        id=SOLAR_RV_JOB_ID,
+        name="NEID and EXPRES solar radial velocity",
+        next_run_time=datetime.now(UTC),
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=MISFIRE_GRACE_SECONDS,
+    )
+
+
+def add_satcat_job(scheduler: BlockingScheduler, job: Callable[[], None]) -> Job:
+    """Register the daily SATCAT pull. Not the two-hour GP job."""
+    return scheduler.add_job(
+        job,
+        "interval",
+        minutes=SATCAT_POLL_MINUTES,
+        id=SATCAT_JOB_ID,
+        name="CelesTrak SATCAT decay dates for the starter satellite set",
+        next_run_time=datetime.now(UTC),
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=MISFIRE_GRACE_SECONDS,
+    )
+
+
 def add_spacetrack_job(scheduler: BlockingScheduler, job: Callable[[], None]) -> Job:
     """Register the daily gp_history pull. Not the two-hour CelesTrak job."""
     return scheduler.add_job(
@@ -211,6 +253,8 @@ def build_scheduler(
     kp_job: Callable[[], None],
     celestrak_job: Callable[[], None],
     gfz_job: Callable[[], None],
+    satcat_job: Callable[[], None],
+    solar_rv_job: Callable[[], None],
     spacetrack_job: Callable[[], None] | None = None,
 ) -> BlockingScheduler:
     scheduler = BlockingScheduler(timezone=UTC)
@@ -219,6 +263,8 @@ def build_scheduler(
     add_kp_job(scheduler, poll_minutes, kp_job)
     add_celestrak_job(scheduler, celestrak_job)
     add_gfz_job(scheduler, gfz_job)
+    add_satcat_job(scheduler, satcat_job)
+    add_solar_rv_job(scheduler, solar_rv_job)
     if spacetrack_job is not None:
         add_spacetrack_job(scheduler, spacetrack_job)
     return scheduler
@@ -367,14 +413,33 @@ def execute_celestrak_job(
     connect_fn: Callable[[DatabaseSettings], DBConnection] = connect,
     now: datetime | None = None,
 ) -> None:
-    """One GP run. Land the raw files first, then open Postgres.
+    """One GP run. Skip confirmed decays, land raw files, then upsert.
 
-    A database outage keeps the raw files and returns. It does not raise,
-    so the scheduler waits two hours. This job does not fetch SWPC files.
+    Confirmed ids are read from ``satellite_status`` when Postgres is up.
+    If that read fails, every catalog number is still requested so a
+    database outage does not hide a live object. A later outage keeps
+    the raw files and returns. This job does not fetch SWPC files.
     """
     started = now if now is not None else datetime.now(UTC)
+    skip: dict[int, object] = {}
+    try:
+        lookup = connect_fn(database)
+    except Exception:
+        logger.exception(
+            "Postgres is unavailable; CelesTrak GP poll will request every catalog number"
+        )
+    else:
+        try:
+            skip = confirmed_decays(lookup)
+        except Exception:
+            logger.exception(
+                "Could not read satellite_status; "
+                "CelesTrak GP poll will request every catalog number"
+            )
+        finally:
+            lookup.close()
     with make_client(settings.user_agent, transport=transport) as client:
-        fetches = poll_celestrak_gp(client, settings.raw_dir, now=started)
+        fetches = poll_celestrak_gp(client, settings.raw_dir, now=started, skip=skip)
     try:
         conn = connect_fn(database)
     except Exception:
@@ -428,6 +493,90 @@ def execute_gfz_job(
         logger.exception("GFZ store failed")
     finally:
         conn.close()
+
+
+def execute_solar_rv_job(
+    settings: SwpcSettings,
+    database: DatabaseSettings,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    connect_fn: Callable[[DatabaseSettings], DBConnection] = connect,
+    now: datetime | None = None,
+) -> None:
+    """One solar-RV run. Land the CSV files first, then open Postgres."""
+    started = now if now is not None else datetime.now(UTC)
+    with make_client(settings.user_agent, transport=transport) as client:
+        fetches = fetch_solar_rv(client, settings.raw_dir, started)
+    try:
+        conn = connect_fn(database)
+    except Exception:
+        logger.exception(
+            "Postgres is unavailable; raw solar RV files were kept and not upserted"
+        )
+        return
+    try:
+        for fetch in fetches:
+            try:
+                store_fetch(conn, fetch, started_at=started)
+            except Exception:
+                logger.exception("Solar RV store failed for %s", fetch.product)
+    finally:
+        conn.close()
+
+
+def make_solar_rv_job(
+    settings: SwpcSettings, database: DatabaseSettings
+) -> Callable[[], None]:
+    """One solar-RV run. The HTTP client closes before the next day."""
+
+    def job() -> None:
+        execute_solar_rv_job(settings, database)
+
+    return job
+
+
+def execute_satcat_job(
+    settings: SwpcSettings,
+    database: DatabaseSettings,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    connect_fn: Callable[[DatabaseSettings], DBConnection] = connect,
+    now: datetime | None = None,
+) -> None:
+    """One SATCAT run. Land the JSON and the manifest, then upsert status.
+
+    A database outage keeps the raw files and returns. Confirmation is
+    the upsert, not the download.
+    """
+    started = now if now is not None else datetime.now(UTC)
+    with make_client(settings.user_agent, transport=transport) as client:
+        fetches = poll_satcat(client, settings.raw_dir, now=started)
+    try:
+        conn = connect_fn(database)
+    except Exception:
+        logger.exception(
+            "Postgres is unavailable; raw SATCAT files were kept and not upserted"
+        )
+        return
+    try:
+        for fetch in fetches:
+            try:
+                store_fetch(conn, fetch, started_at=started)
+            except Exception:
+                logger.exception("SATCAT store failed for %s", fetch.product)
+    finally:
+        conn.close()
+
+
+def make_satcat_job(
+    settings: SwpcSettings, database: DatabaseSettings
+) -> Callable[[], None]:
+    """One SATCAT run. The HTTP client closes before the next day."""
+
+    def job() -> None:
+        execute_satcat_job(settings, database)
+
+    return job
 
 
 def make_gfz_job(
@@ -498,6 +647,8 @@ def main() -> None:
     logger.info("%s", kp_startup_line(str(settings.raw_dir), settings.poll_minutes))
     logger.info("%s", celestrak_startup_line(str(settings.raw_dir)))
     logger.info("%s", gfz_startup_line(str(settings.raw_dir)))
+    logger.info("%s", satcat_startup_line(str(settings.raw_dir)))
+    logger.info("%s", solar_rv_startup_line(str(settings.raw_dir)))
     space = SpaceTrackSettings.from_env()
     logger.info("%s", spacetrack_startup_line(str(settings.raw_dir), space.enabled))
     scheduler = build_scheduler(
@@ -507,6 +658,8 @@ def main() -> None:
         make_kp_job(settings, database),
         make_celestrak_job(settings, database),
         make_gfz_job(settings, database),
+        make_satcat_job(settings, database),
+        make_solar_rv_job(settings, database),
         make_spacetrack_job(settings, database, space) if space.enabled else None,
     )
 

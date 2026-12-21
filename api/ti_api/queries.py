@@ -85,6 +85,36 @@ ORDER BY time_tag DESC
 LIMIT %s
 """.strip()
 
+# One row per UTC day. The interpretation sentences compare day means.
+# date_trunc on "AT TIME ZONE 'UTC'" keeps the day boundary on UT midnight
+# even if the database session is set to another zone.
+KP_DAY_SUMMARY_SQL = """
+SELECT (date_trunc('day', time_tag AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS day_start,
+       avg(estimated_kp)::float8 AS mean_kp,
+       max(estimated_kp)::float8 AS max_kp,
+       (array_agg(time_tag ORDER BY estimated_kp DESC, time_tag ASC))[1] AS max_time,
+       count(*)::int AS n
+FROM planetary_kp_1m
+WHERE time_tag >= %s AND time_tag < %s
+  AND estimated_kp IS NOT NULL
+GROUP BY 1
+ORDER BY 1
+""".strip()
+
+GFZ_DAY_SUMMARY_SQL = """
+SELECT (date_trunc('day', time_tag AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS day_start,
+       avg(kp)::float8 AS mean_kp,
+       max(kp)::float8 AS max_kp,
+       (array_agg(time_tag ORDER BY kp DESC, time_tag ASC))[1] AS max_time,
+       count(*)::int AS n
+FROM gfz_kp_3h
+WHERE time_tag >= TIMESTAMPTZ '1932-01-01 00:00:00+00'
+  AND time_tag < %s
+  AND kp IS NOT NULL
+GROUP BY 1
+ORDER BY 1
+""".strip()
+
 # The inner query keeps the epoch just before the window so LAG can see it.
 # The outer query drops that lookback row and any first point with no rate.
 DECAY_SQL = """
@@ -105,6 +135,7 @@ FROM (
            ) AS km_per_day
     FROM satellite_gp
     WHERE epoch >= %s
+      AND provider = 'celestrak'
       AND (%s::int IS NULL OR norad_cat_id = %s)
 ) rated
 WHERE epoch >= %s AND epoch < %s
@@ -113,12 +144,33 @@ ORDER BY epoch DESC
 LIMIT %s
 """.strip()
 
+SOLAR_RV_SQL = """
+SELECT time_tag, instrument, rv_m_s, rv_error_m_s,
+       snr, exptime_s, archive_jd, archive_time_scale
+FROM solar_rv
+WHERE time_tag >= %s AND time_tag < %s
+ORDER BY time_tag DESC
+LIMIT %s
+""".strip()
+
 PERIGEE_SQL = """
 SELECT epoch, norad_cat_id, object_name, object_id,
        perigee_altitude_km, apogee_altitude_km
 FROM satellite_gp
 WHERE epoch >= %s AND epoch < %s
+  AND provider = 'celestrak'
   AND (%s::int IS NULL OR norad_cat_id = %s)
 ORDER BY epoch DESC
+LIMIT %s
+""".strip()
+
+STATUS_SQL = """
+SELECT norad_cat_id, object_name, object_id, ops_status_code,
+       launch_date, decay_date, orbit_type, lifetime_days,
+       decay_scenario, decay_scenario_note, drag_status, drag_note,
+       source, confirmed_at, updated_at
+FROM satellite_status
+WHERE (%s::int IS NULL OR norad_cat_id = %s)
+ORDER BY norad_cat_id
 LIMIT %s
 """.strip()

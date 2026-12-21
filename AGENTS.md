@@ -2,6 +2,20 @@
 
 This is the **single source of truth** for how to work in this repo. `CLAUDE.md`, `GROK.md`, and `.cursor/rules/agents.mdc` only point here. If anything conflicts, this file wins; update it in a PR rather than working around it.
 
+## Contents
+- [1. Project purpose](#1-project-purpose)
+- [2. Howard is learning, so teach, don't just generate](#2-howard-is-learning-so-teach-dont-just-generate)
+- [3. Architecture Decision Records (mandatory)](#3-architecture-decision-records-mandatory)
+- [4. "About this page" (mandatory)](#4-about-this-page-mandatory)
+- [5. Mobile and desktop specs (mandatory for all UI)](#5-mobile-and-desktop-specs-mandatory-for-all-ui)
+- [6. Stack summary](#6-stack-summary)
+- [7. Repo layout](#7-repo-layout)
+- [8. Conventions](#8-conventions)
+- [9. The repo lives in Dropbox: be careful](#9-the-repo-lives-in-dropbox-be-careful)
+- [10. Data science and AI agent work](#10-data-science-and-ai-agent-work)
+- [11. License](#11-license)
+- [12. Data and science integrity](#12-data-and-science-integrity)
+
 ## 1. Project purpose
 Tachocline Industries (TI) is Howard Isaacson's portfolio site. It ingests real-time open satellite and space-weather data, stores it, and presents it through dashboards and a website. See [README.md](README.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/ideas.md](docs/ideas.md).
 
@@ -47,6 +61,7 @@ Per [ADR 0012](docs/decisions/0012-responsive-design-mobile-and-desktop.md):
 | Runtime (dev) | Docker Compose, locally | [0002](docs/decisions/0002-build-locally-first-with-docker-compose.md) |
 | First source | NOAA SWPC real-time solar wind (`json/rtsw/*`) | [0003](docs/decisions/0003-first-data-source-noaa-swpc-real-time-solar-wind.md) |
 | Ingestion | Python + httpx + pydantic, APScheduler 3.x, raw landing zone | [0004](docs/decisions/0004-python-scheduled-pollers-with-raw-landing-zone.md) |
+| Python | 3.15.2 in Docker and CI | [0038](docs/decisions/0038-run-on-python-3-15.md) (Proposed) |
 | Storage | PostgreSQL + TimescaleDB (+ PostGIS later) | [0005](docs/decisions/0005-postgresql-timescaledb-for-time-series-storage.md) |
 | Migrations | Numbered SQL files applied in order by `psql` | [0019](docs/decisions/0019-apply-sql-migrations-in-order.md) |
 | API | FastAPI, paths under `/api/v1` | [0006](docs/decisions/0006-fastapi-for-backend-api.md), [0028](docs/decisions/0028-version-read-api-under-api-v1.md) (Proposed) |
@@ -100,14 +115,17 @@ ADRs 0001–0023 are **Accepted**. Newer ADRs start as **Proposed**. Ask before 
 - Never close, relabel, or re-scope issues, or touch the Project board, unless Howard asks; suggest the change instead.
 - When scope changes, update the issue and ROADMAP.md together.
 
-**Git workflow**
-- `main` is always working. Work on short-lived branches: `feat/…`, `fix/…`, `docs/…`, `adr/NNNN-…`.
+**Git workflow** ([ADR 0031](docs/decisions/0031-build-locally-from-develop.md), Proposed)
+- **Build locally from `develop`.** `docker compose` runs on a checkout of `develop`, not `main`. Feature branches are cut from `develop` and their pull requests target `develop`.
+- `main` is the protected release line. Only Howard merges `develop` into `main`.
+- Short-lived branches: `feat/…`, `fix/…`, `docs/…`, `adr/NNNN-…`.
+- **Cursor CLI may merge into `develop` and must not merge into `main`.** After CI passes, the CLI may merge a pull request whose base is `develop`. It must not merge, push, or force-push to `main`, and it must not change branch protection on `main`.
 - **Small PRs** with one purpose each, ideally under about 300 changed lines. The PR description says what, why, how it was tested, which viewports were checked (UI), and links ADR/About updates.
 - Commit messages are imperative and specific ("Add SWPC wind poller with upsert on (time_tag, source)"). Conventional Commits prefixes (`feat:`, `fix:`, `docs:`) are welcome.
-- Never force-push `main` and never rewrite shared history.
+- Never force-push `develop` or `main`, and never rewrite shared history.
 
 **Code and tests**
-- Python 3.12+, formatted and linted with `ruff`, type hints everywhere, `pytest` tests for parsing, validation, and upsert logic. Network calls are mocked in unit tests.
+- Python 3.15.2 in Docker and CI, formatted and linted with `ruff`, type hints everywhere, `pytest` tests for parsing, validation, and upsert logic. Network calls are mocked in unit tests.
 - SQL changes only via new numbered files in `db/migrations/`; never edit an applied migration.
 - Pollers are polite: timeouts, descriptive `User-Agent`, respect documented rate limits (CelesTrak: at most once per 2 h per group), and stop and log on 4xx rather than retry-hammering.
 - CI (GitHub Actions) runs lint and tests on every PR.
@@ -129,8 +147,18 @@ The working copy is at `~/Dropbox/TI/` on Howard's Mac. Dropbox syncs files one 
 - Any in-product AI agent follows [docs/ai-agents.md](docs/ai-agents.md) and [ADR 0017](docs/decisions/0017-where-ai-agents-fit.md): read-only tools through the API, grounded and cited answers, an eval set before shipping, cost caps, and AI output labelled.
 - As a coding agent, verify citations by resolving IDs (DOI/arXiv/ADS) and checking titles match. A wrong arXiv citation was already caught once in this repo.
 
-## 11. Data and science integrity
+## 11. License
+
+New files follow [ADR 0030](docs/decisions/0030-apache-2-license-with-trademark-policy.md) (Proposed until Howard accepts it):
+
+- **Code, SQL, and config:** [Apache License 2.0](LICENSE). Do not add a different license header unless Howard asks.
+- **Original prose** under `docs/`: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **Name and logo:** not covered by those grants. See [TRADEMARKS.md](TRADEMARKS.md). Do not present a fork as Tachocline Industries.
+- **Third-party assets:** keep their own license. Record it in `assets/brand/LICENSE-ASSETS.md` when the file is a brand or hero asset.
+
+## 12. Data and science integrity
 - Cite every data source on the page that uses it and in its About page.
+- Do not publish Space-Track data, or anything derived from it (elements, altitudes, rates, decay dates, plots, or model output), on the public site or the public API. Local Grafana and private notebooks may use it. A new source does not go on the public site until its terms are written in [`docs/research/data-licenses.md`](docs/research/data-licenses.md) ([ADR 0035](docs/decisions/0035-what-may-be-shown-publicly.md)).
 - **When adding or removing a data source, update the public Links page** [`docs/data-links.md`](docs/data-links.md) (rendered at `/links`) in the same PR. That file is the visitor-facing provenance list; [`docs/links.md`](docs/links.md) stays the internal article reading list.
 - Label provisional or real-time data as such, and never present a model prediction as an observation.
 - Science claims must link to a source (paper, agency page). Mark speculation as speculation.

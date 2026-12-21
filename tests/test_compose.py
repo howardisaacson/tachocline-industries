@@ -20,7 +20,7 @@ def test_issue_24_services_are_present() -> None:
     ):
         assert service in COMPOSE
     assert "timescale/timescaledb:2.31.0-pg17-oss" in COMPOSE
-    assert "grafana/grafana:13.2.4" in COMPOSE
+    assert "grafana/grafana:13.2.5" in COMPOSE
 
 
 def test_database_data_is_a_named_volume() -> None:
@@ -86,7 +86,7 @@ def test_web_service_publishes_localhost_only() -> None:
 
 
 def test_cross_platform_detection_is_one_compose_file() -> None:
-    """ADR 0029. OS detection is the entrypoint and scripts/dev-compose.
+    """ADR 0040. OS detection is the entrypoint and scripts/dev-compose.
 
     A second compose file, a platform pin, or a fixed uid would make one
     of the laptops a manual edit.
@@ -144,6 +144,9 @@ def test_issue_25_migrations_and_readonly_env() -> None:
         "0003_kp_alerts.sql",
         "0004_satellite_gp.sql",
         "0005_gfz_kp_3h.sql",
+        "0006_satellite_gp_provider.sql",
+        "0007_solar_rv.sql",
+        "0008_satellite_status.sql",
     ]
     assert "TI_READONLY_USER:" in COMPOSE
     assert "TI_READONLY_PASSWORD:" in COMPOSE

@@ -16,12 +16,15 @@ for a ``limit`` outside the declared bounds, is rejected before a query
 runs. ``GET /api/v1/kp-3h`` is the exception: the year ring needs one
 call covering 365 days of 3-hour rows, so that route allows 400 days
 and 3300 rows. Minute-level routes stay at seven days.
+``GET /api/v1/kp-interpretation`` does not take a window. It aggregates
+the stored Kp itself. ``GET /api/v1/solar-rv`` defaults to 7 days and
+allows 14, which is as far back as the table is kept.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
 import psycopg
@@ -29,19 +32,24 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 from ti_api.db import ConfigError, DatabaseSettings, connect
+from ti_api.kp_interpretation import build_spans
 from ti_api.queries import (
     ALERTS_SQL,
     DECAY_SQL,
+    GFZ_DAY_SUMMARY_SQL,
     GFZ_KP_SQL,
     GOES_SQL,
     HEALTH_SQL,
     INGEST_LOG_SQL,
     KP_1M_SQL,
     KP_3H_SQL,
+    KP_DAY_SUMMARY_SQL,
     MAG_SQL,
     PERIGEE_SQL,
+    SOLAR_RV_SQL,
     SOLAR_WIND_SQL,
     SOURCES_SQL,
+    STATUS_SQL,
 )
 
 # One minute of solar wind, times a week, is about ten thousand rows.
@@ -53,6 +61,12 @@ DEFAULT_LOG_LIMIT = 50
 MAX_SOURCE_LIMIT = 100
 DEFAULT_RANGE = timedelta(hours=6)
 MAX_RANGE = timedelta(days=7)
+# NEID solar exposures over 14 days are a few thousand rows. 5000 covers
+# both instruments for the default week. 20000 is the poller's TAP cap.
+DEFAULT_SOLAR_RV_LIMIT = 5000
+MAX_SOLAR_RV_LIMIT = 20000
+DEFAULT_SOLAR_RV_RANGE = timedelta(days=7)
+MAX_SOLAR_RV_RANGE = timedelta(days=14)
 # One year of 3-hour Kp is 365 * 8 = 2920 rows. 400 days and 3300 rows
 # cover that ring, including a lap that starts on 1 January, without
 # opening the same window on the 1-minute tables.
@@ -62,6 +76,8 @@ MAX_KP3H_LIMIT = 3300
 # 40000 rows cover that ring. The SWPC minute routes stay at seven days.
 MAX_GFZ_RANGE = timedelta(days=4200)
 MAX_GFZ_LIMIT = 40000
+MAX_STATUS_LIMIT = 100
+DEFAULT_STATUS_LIMIT = 20
 # A decay rate needs the epoch just before the window. Fourteen days is
 # enough for the two-hour CelesTrak cadence and a daily Space-Track file.
 DECAY_LOOKBACK = timedelta(days=14)
@@ -270,6 +286,83 @@ class PerigeeRow(BaseModel):
     apogee_altitude_km: float
 
 
+class InterpretationSpan(BaseModel):
+    """One plot sentence. The numbers are the ones the sentence was built from."""
+
+    span: Literal["day", "month", "year", "solar"]
+    sentence: str
+    category: Literal[
+        "well_below", "below", "average", "above", "well_above", "insufficient"
+    ]
+    source: Literal["swpc-1m", "gfz-3h"]
+    current_mean: float | None
+    current_max: float | None
+    current_max_time: datetime | None
+    baseline_mean: float | None
+    baseline_sd: float | None
+    baseline_count: int
+    percentile_below: int | None
+
+
+class InterpretationPage(BaseModel):
+    """Four comparison sentences. Computed when the route is called."""
+
+    computed_at: datetime
+    spans: list[InterpretationSpan]
+
+
+class SolarRvRow(BaseModel):
+    """One exposure. ``rv_m_s`` is null when the archive omitted the velocity."""
+
+    time_tag: datetime
+    instrument: Literal["neid", "expres"]
+    rv_m_s: float | None
+    rv_error_m_s: float | None
+    snr: float | None
+    exptime_s: float | None
+    archive_jd: float | None
+    archive_time_scale: Literal["BJD", "JD"]
+
+
+class SolarRvPage(BaseModel):
+    """Sun-as-a-star Level 2 radial velocity. Not a spectrum and not Kp."""
+
+    processing_level: Literal["solar-l2-rv"] = "solar-l2-rv"
+    unit: Literal["m/s"] = "m/s"
+    time_from: datetime
+    time_to: datetime
+    limit: int
+    rows: list[SolarRvRow]
+
+
+class StatusRow(BaseModel):
+    """One SATCAT status row. ``confirmed_at`` is set only after decay confirmation."""
+
+    norad_cat_id: int
+    object_name: str
+    object_id: str
+    ops_status_code: str | None
+    launch_date: date | None
+    decay_date: date | None
+    orbit_type: str | None
+    lifetime_days: int | None
+    decay_scenario: str | None
+    decay_scenario_note: str | None
+    drag_status: str
+    drag_note: str | None
+    source: str
+    confirmed_at: datetime | None
+    updated_at: datetime
+
+
+class StatusPage(BaseModel):
+    """CelesTrak SATCAT status. This is not the km/day decay rate."""
+
+    processing_level: Literal["satcat-status"] = "satcat-status"
+    limit: int
+    rows: list[StatusRow]
+
+
 class PerigeePage(BaseModel):
     """Perigee is the series to plot. Apogee is the matching high point."""
 
@@ -339,9 +432,11 @@ def _window(
     time_to: datetime | None,
     now: datetime,
     max_range: timedelta = MAX_RANGE,
+    *,
+    default_range: timedelta = DEFAULT_RANGE,
 ) -> tuple[datetime, datetime]:
     end = _aware(time_to, "to") if time_to is not None else now.astimezone(UTC)
-    start = _aware(time_from, "from") if time_from is not None else end - DEFAULT_RANGE
+    start = _aware(time_from, "from") if time_from is not None else end - default_range
     if start >= end:
         raise HTTPException(status_code=422, detail="from must be earlier than to")
     if end - start > max_range:
@@ -550,6 +645,35 @@ def alerts(
     )
 
 
+@router.get("/solar-rv", response_model=SolarRvPage)
+def solar_rv(
+    conn: Annotated[psycopg.Connection, Depends(get_connection)],
+    now: Annotated[datetime, Depends(utc_now)],
+    time_from: Annotated[datetime | None, Query(alias="from")] = None,
+    time_to: Annotated[datetime | None, Query(alias="to")] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_SOLAR_RV_LIMIT)] = DEFAULT_SOLAR_RV_LIMIT,
+) -> SolarRvPage:
+    """NEID and EXPRES Sun-as-a-star radial velocity, in meters per second.
+
+    The default window is 7 days. The table keeps 14. ``rv_m_s`` null is
+    a gap in the archive, not a velocity of zero.
+    """
+    start, end = _window(
+        time_from,
+        time_to,
+        now,
+        MAX_SOLAR_RV_RANGE,
+        default_range=DEFAULT_SOLAR_RV_RANGE,
+    )
+    rows = _query(conn, SOLAR_RV_SQL, (start, end, limit))
+    return SolarRvPage(
+        time_from=start,
+        time_to=end,
+        limit=limit,
+        rows=[SolarRvRow.model_validate(row) for row in rows],
+    )
+
+
 @router.get("/satellite-perigee", response_model=PerigeePage)
 def satellite_perigee(
     conn: Annotated[psycopg.Connection, Depends(get_connection)],
@@ -559,7 +683,11 @@ def satellite_perigee(
     limit: Annotated[int, Query(ge=1, le=MAX_SOLAR_LIMIT)] = DEFAULT_SOLAR_LIMIT,
     norad_cat_id: Annotated[int | None, Query(gt=0)] = None,
 ) -> PerigeePage:
-    """Two-body perigee and apogee. ``norad_cat_id`` keeps one satellite."""
+    """Two-body perigee and apogee from CelesTrak rows only.
+
+    ``norad_cat_id`` keeps one satellite. Space-Track rows stay out
+    (issue #105).
+    """
     start, end = _window(time_from, time_to, now)
     rows = _query(conn, PERIGEE_SQL, (start, end, norad_cat_id, norad_cat_id, limit))
     return PerigeePage(
@@ -567,6 +695,51 @@ def satellite_perigee(
         time_to=end,
         limit=limit,
         rows=[PerigeeRow.model_validate(row) for row in rows],
+    )
+
+
+@router.get("/satellite-status", response_model=StatusPage)
+def satellite_status(
+    conn: Annotated[psycopg.Connection, Depends(get_connection)],
+    limit: Annotated[int, Query(ge=1, le=MAX_STATUS_LIMIT)] = DEFAULT_STATUS_LIMIT,
+    norad_cat_id: Annotated[int | None, Query(gt=0)] = None,
+) -> StatusPage:
+    """CelesTrak SATCAT status for the tracked set.
+
+    ``GET /api/v1/satellite-decay`` is the perigee rate in km/day.
+    This route is the catalog status, including a confirmed decay.
+    Space-Track is not a source for these rows.
+    """
+    rows = _query(conn, STATUS_SQL, (norad_cat_id, norad_cat_id, limit))
+    return StatusPage(
+        limit=limit,
+        rows=[StatusRow.model_validate(row) for row in rows],
+    )
+
+
+@router.get("/kp-interpretation", response_model=InterpretationPage)
+def kp_interpretation(
+    conn: Annotated[psycopg.Connection, Depends(get_connection)],
+    now: Annotated[datetime, Depends(utc_now)],
+    span: Annotated[Literal["day", "month", "year", "solar"] | None, Query()] = None,
+) -> InterpretationPage:
+    """Plain-language comparison for each Kp ring (issue #96).
+
+    The day sentence uses 1-minute estimated Kp. The other three use GFZ
+    3-hour Kp. ``span`` keeps one of them. The numbers in each sentence
+    are the ``current_mean`` and ``current_max`` on that object, rounded
+    to two decimal places.
+    """
+    moment = now.astimezone(UTC)
+    today = moment.replace(hour=0, minute=0, second=0, microsecond=0)
+    day_rows = _query(conn, KP_DAY_SUMMARY_SQL, (today - timedelta(days=7), moment))
+    gfz_rows = _query(conn, GFZ_DAY_SUMMARY_SQL, (moment,))
+    spans = build_spans(moment, day_rows, gfz_rows)
+    if span is not None:
+        spans = [item for item in spans if item.span == span]
+    return InterpretationPage(
+        computed_at=moment,
+        spans=[InterpretationSpan.model_validate(item.__dict__) for item in spans],
     )
 
 

@@ -98,6 +98,17 @@ What becomes easier? What becomes harder? What new risks or follow-up work does 
 | [0026](0026-render-mermaid-in-doc-pages.md) | Render Mermaid diagrams client-side on doc pages | Proposed |
 | [0027](0027-eleven-year-kp-ring-with-gfz.md) | Ship the 11-year radial Kp ring using GFZ history since 1932 | Proposed |
 | [0028](0028-version-read-api-under-api-v1.md) | Version the read API under `/api/v1` | Proposed |
-| [0029](0029-match-ingest-user-to-the-host.md) | Match the ingest user to the host inside one Compose file | Proposed |
+| [0029](0029-radial-cartesian-unwind-toggle.md) | Offer a radial↔Cartesian “Change Data View” unwind on each Kp plot | Proposed |
+| [0030](0030-apache-2-license-with-trademark-policy.md) | License the code under Apache 2.0 and keep the name and logo out of that grant | Proposed |
+| [0031](0031-build-locally-from-develop.md) | Build locally from `develop`; agents may merge there, not to `main` | Proposed |
+| [0032](0032-raw-landing-manifest-for-drag-watch.md) | Record a sha256 manifest beside each Drag Watch raw file | Proposed |
+| [0033](0033-time-ordered-decay-backtest.md) | Score decay forecasts only with elements from before the cutoff | Proposed |
+| [0034](0034-svg-perigee-chart-on-the-public-site.md) | Draw the public perigee chart in SVG | Proposed |
+| [0035](0035-what-may-be-shown-publicly.md) | Show CelesTrak orbits publicly and keep Space-Track private | Proposed |
+| [0036](0036-plain-language-kp-sentences.md) | Plain-language Kp sentences from fixed rules | Proposed |
+| [0037](0037-solar-rv-scalars-from-neid-and-expres.md) | Store NEID and EXPRES solar radial velocity as meters per second | Proposed |
+| [0038](0038-run-on-python-3-15.md) | Run the API and pollers on Python 3.15.2 | Proposed |
+| [0039](0039-confirm-decay-from-satcat-before-stopping-gp-polls.md) | Confirm decay from SATCAT before stopping GP polls | Proposed |
+| [0040](0040-match-ingest-user-to-the-host.md) | Match the ingest user to the host inside one Compose file | Proposed |
 
 Tooling (optional): [adr-tools](https://github.com/npryce/adr-tools) is a small CLI that creates numbered ADR files. Copying the template by hand works just as well.

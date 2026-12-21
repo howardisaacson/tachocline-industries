@@ -1,4 +1,4 @@
-"""Pydantic models for SWPC solar-wind, GOES X-ray, Kp, alert, and GP rows.
+"""Pydantic models for SWPC solar-wind, GOES X-ray, Kp, alert, GP, and SATCAT rows.
 
 A pydantic model is a class that declares the fields of one record.
 ``model_validate`` checks a dictionary from the JSON file. It returns
@@ -22,13 +22,18 @@ value is stored as UTC. The X-ray columns are in
 ``db/migrations/0002_goes_xray_flux.sql``. The Kp and alert columns are
 in ``db/migrations/0003_kp_alerts.sql``. A CelesTrak GP ``EPOCH`` is the
 same kind of naive UTC clock. Those columns, plus the derived altitudes,
-are in ``db/migrations/0004_satellite_gp.sql``.
+are in ``db/migrations/0004_satellite_gp.sql``. A solar RV
+row is built by ``ti_ingest.solar_rv`` after unit conversion. Those
+columns are in ``db/migrations/0007_solar_rv.sql``. A SATCAT row is
+one catalog record. Those columns are in
+``db/migrations/0008_satellite_status.sql``. Empty SATCAT dates are
+``""`` in the JSON and become ``None``.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-from typing import Annotated
+from datetime import UTC, date, datetime
+from typing import Annotated, Literal
 
 from pydantic import (
     AliasChoices,
@@ -367,4 +372,129 @@ class GpRow(StoredRow):
             self.mean_motion_dot,
             perigee_km,
             apogee_km,
+        )
+
+
+class SatcatRow(StoredRow):
+    """One CelesTrak SATCAT record (issue #118).
+
+    JSON keys are the SATCAT names. An empty ``DECAY_DATE`` means the
+    object is still listed without a decay date. ``as_params`` is only
+    the catalog fields; confirmation and notes are added by the loader.
+    """
+
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    norad_cat_id: Annotated[
+        int, Field(strict=True, gt=0, validation_alias="NORAD_CAT_ID")
+    ]
+    object_name: Annotated[str, Field(strict=True, validation_alias="OBJECT_NAME")]
+    object_id: Annotated[str, Field(strict=True, validation_alias="OBJECT_ID")]
+    ops_status_code: str | None = Field(
+        default=None, validation_alias="OPS_STATUS_CODE"
+    )
+    launch_date: date | None = Field(default=None, validation_alias="LAUNCH_DATE")
+    decay_date: date | None = Field(default=None, validation_alias="DECAY_DATE")
+    orbit_type: str | None = Field(default=None, validation_alias="ORBIT_TYPE")
+
+    @field_validator("object_name", "object_id")
+    @classmethod
+    def text_not_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("text is blank")
+        return stripped
+
+    @field_validator("ops_status_code", "orbit_type", mode="before")
+    @classmethod
+    def blank_code_is_none(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str) and value.strip() == "":
+            return None
+        return value
+
+    @field_validator("launch_date", "decay_date", mode="before")
+    @classmethod
+    def blank_date_is_none(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str) and value.strip() == "":
+            return None
+        return value
+
+    def as_params(self) -> tuple[object, ...]:
+        return (
+            self.norad_cat_id,
+            self.object_name,
+            self.object_id,
+            self.ops_status_code,
+            self.launch_date,
+            self.decay_date,
+            self.orbit_type,
+        )
+
+
+class SolarRvRow(StoredRow):
+    """One Sun-as-a-star exposure, already converted to meters per second.
+
+    ``rv_m_s`` is null when the archive left ``ccfrvmod`` empty. That
+    null is a gap. The ±5000 m/s and 0–100 m/s checks reject a row that
+    still looks like centimeters. They are unit guards, not a physical limit.
+    """
+
+    time_tag: datetime
+    instrument: Literal["neid", "expres"]
+    rv_m_s: float | None
+    rv_error_m_s: float | None
+    snr: float | None
+    exptime_s: float | None
+    archive_jd: float | None
+    archive_time_scale: Literal["BJD", "JD"]
+
+    @field_validator("time_tag")
+    @classmethod
+    def time_tag_as_utc(cls, value: datetime) -> datetime:
+        return _as_utc(value)
+
+    @field_validator("rv_m_s")
+    @classmethod
+    def rv_inside_unit_guard(cls, value: float | None) -> float | None:
+        if value is not None and abs(value) >= 5000:
+            raise ValueError("rv_m_s is outside the unit guard of 5000 m/s")
+        return value
+
+    @field_validator("rv_error_m_s")
+    @classmethod
+    def error_inside_unit_guard(cls, value: float | None) -> float | None:
+        if value is not None and (value < 0 or value > 100):
+            raise ValueError("rv_error_m_s is outside 0 to 100 m/s")
+        return value
+
+    @field_validator("snr", "exptime_s")
+    @classmethod
+    def nonnegative(cls, value: float | None) -> float | None:
+        if value is not None and value < 0:
+            raise ValueError("measurement is negative")
+        return value
+
+    @model_validator(mode="after")
+    def time_scale_matches_instrument(self) -> SolarRvRow:
+        expected = "BJD" if self.instrument == "neid" else "JD"
+        if self.archive_time_scale != expected:
+            raise ValueError("archive_time_scale does not match the instrument")
+        if self.archive_jd is not None and not 2_400_000 < self.archive_jd < 3_000_000:
+            raise ValueError("archive_jd is outside 2400000 to 3000000")
+        return self
+
+    def as_params(self) -> tuple[object, ...]:
+        return (
+            self.time_tag,
+            self.instrument,
+            self.rv_m_s,
+            self.rv_error_m_s,
+            self.snr,
+            self.exptime_s,
+            self.archive_jd,
+            self.archive_time_scale,
         )
