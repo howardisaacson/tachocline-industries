@@ -118,12 +118,3 @@ export function samplesFromRows(rows, valueKey) {
     value: row[valueKey],
   }));
 }
-
-export function toCsv(bins) {
-  const lines = ["time_utc,kp,g_scale"];
-  for (const bin of bins) {
-    const scale = gScale(bin.value) ?? "";
-    lines.push(`${new Date(bin.time).toISOString()},${bin.value},${scale}`);
-  }
-  return `${lines.join("\n")}\n`;
-}

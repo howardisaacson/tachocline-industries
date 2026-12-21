@@ -215,6 +215,7 @@ test.beforeEach(async ({ page }) => {
 test("layout at 375, 768, and 1280 with no horizontal scroll at 320", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("5.20");
+  await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(0);
   await expect(page.getByText("The Sun is quiet this hour.")).toBeVisible();
   await expect(page.getByText("Rule-based summary of real-time NOAA measurements.")).toBeVisible();
   await expect(page.getByRole("link", { name: "About" }).first()).toBeVisible();
@@ -235,9 +236,11 @@ test("layout at 375, 768, and 1280 with no horizontal scroll at 320", async ({ p
 
   await page.setViewportSize({ width: 375, height: 812 });
   await assertNoHorizontalScroll(page);
+  await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(0);
   await expect(page.getByText("The Sun is quiet this hour.")).toBeVisible();
   await expect(page.getByText("about average for the last 7 days")).toBeVisible();
   await expect(page.getByRole("heading", { name: "The Sun at six wavelengths" })).toBeVisible();
+  await expect(page.getByText("replaced once a day at 5am Pacific time")).toBeVisible();
   const phoneSuvi = page.locator("#suvi img");
   await expect(phoneSuvi).toHaveCount(6);
   const widths = await phoneSuvi.evaluateAll((imgs) => imgs.map((img) => img.naturalWidth));
@@ -283,6 +286,7 @@ test("layout at 375, 768, and 1280 with no horizontal scroll at 320", async ({ p
   expect(yearTablet.y).toBeGreaterThan(monthTablet.y + monthTablet.height - 1);
 
   await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.getByRole("button", { name: "Download CSV" })).toHaveCount(0);
   await expect(page.getByText("about average for the last 7 days")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Sun-as-a-star radial velocity" })).toBeVisible();
   const desktopSuvi = page.locator("#suvi img");

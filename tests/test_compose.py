@@ -30,6 +30,9 @@ def test_database_data_is_a_named_volume() -> None:
     assert "./grafana" not in COMPOSE
     # Landing zone (ADR 0004), not the database files.
     assert "./data/raw:/data/raw" in COMPOSE
+    # Current SUVI stills (ADR 0043). Named volume, not a Dropbox folder.
+    assert "suvi_current:/data/suvi" in COMPOSE
+    assert "suvi_current:/usr/share/nginx/html/suvi" in COMPOSE
 
 
 def test_startup_order_and_localhost_ports() -> None:
@@ -75,6 +78,8 @@ def test_api_service_uses_the_readonly_role() -> None:
     assert "condition: service_completed_successfully" in api
     assert "XAI_API_KEY:" in api
     assert "GROK_MODEL:" in api
+    ingest = COMPOSE.split("\n  ingest:\n", 1)[1].split("\n  api:\n", 1)[0]
+    assert "SUVI_DATA_DIR:" in ingest
 
 
 def test_web_service_publishes_localhost_only() -> None:
